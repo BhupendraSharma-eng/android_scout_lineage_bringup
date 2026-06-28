@@ -17,7 +17,29 @@ This repository archives our development work: device tree, vendor makefiles, bu
 | `patches/` | — | Kernel manifest patches for Kleaf/Bazel build |
 | `docs/` | — | Status, findings, upstream contribution guide |
 
-## Quick start (build server)
+## Build server access (persistent SSH)
+
+Use the helper scripts instead of raw `ssh` — they keep a **multiplexed master connection** open for 24 hours (fast repeated commands) and auto-update the public IP in `~/.ssh/config`.
+
+```bash
+# Once per session (or after laptop sleep / IP change):
+./tools/scout-connect.sh
+
+# Run commands (reuses master connection):
+./tools/scout-exec.sh 'tail -20 ~/scout_build/recovery_build.log'
+./tools/scout-exec.sh 'bash ~/scout_build/build_recovery.sh'
+
+# Optional: direct ssh alias
+ssh scout-build
+
+# Close master when done:
+./tools/scout-disconnect.sh
+```
+
+**Tailscale (stable IP, no SG updates):** Server is `100.74.30.120` on your tailnet. With Tailscale running on your Mac, `scout-connect.sh` prefers `ssh scout-build-ts` automatically.
+
+**Public IP changes:** After EC2 restart, run `aws login` then `scout-connect.sh` (updates SG + `.scout-host`), or set `SCOUT_PUBLIC_IP=1.2.3.4`.
+
 
 ```bash
 # 1. Sync LineageOS 23.2

@@ -39,6 +39,6 @@ scout_build/soong_patch_loop.log
 .idea/
 .vscode/
 
-# Legacy duplicate dirs (use android_* names)
-device_motorola_scout/
-vendor_motorola_scout/
+# SSH control socket / cached host IP
+.scout-host
+
