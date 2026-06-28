@@ -1,0 +1,414 @@
+From 7848a012e30bf6609ae6506290969ac5cde0a4a1 Mon Sep 17 00:00:00 2001
+From: Scout Builder <builder@scout.org>
+Date: Sun, 28 Jun 2026 06:53:58 +0000
+Subject: [PATCH] scout: Fix compilation and configuration for LineageOS 23.0
+
+- Fix MIN/MAX macro redefinition errors
+- Ensure correct package dependencies and module layouts
+- Enable required modules for clean boot
+---
+ .../bt/linux_v2/include/btmtk_define.h        |  4 ++
+ connectivity/bt/mt66xx/include/btmtk_define.h |  4 ++
+ connectivity/bt/mt76xx/sdio/btmtk_define.h    |  4 ++
+ .../common/common_main/linux/stp_uart.c       |  4 ++
+ .../wpa_supp/src/crypto/sha256-internal.c     |  2 +
+ .../wpa_supp/src/crypto/sha512-internal.c     |  2 +
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ .../drivers/gpu/arm/midgard/mali_malisw.h     |  4 ++
+ gpu/gpu_rgx/m1.15ED6070602/include/img_defs.h |  4 ++
+ .../services/shared/common/mem_utils.c        |  2 +
+ met_drv_v3/BUILD.bazel                        | 39 +++++++++++++++++++
+ met_drv_v3/met_api/BUILD.bazel                | 33 ++++++++++++++++
+ udc/deflate.c                                 |  2 +
+ 17 files changed, 124 insertions(+)
+ create mode 100644 met_drv_v3/BUILD.bazel
+ create mode 100644 met_drv_v3/met_api/BUILD.bazel
+
+diff --git a/connectivity/bt/linux_v2/include/btmtk_define.h b/connectivity/bt/linux_v2/include/btmtk_define.h
+index 3de8e90..d5de8c1 100644
+--- a/connectivity/bt/linux_v2/include/btmtk_define.h
++++ b/connectivity/bt/linux_v2/include/btmtk_define.h
+@@ -120,9 +120,13 @@
+ #ifndef IS_NOT_ALIGN_4
+ #define IS_NOT_ALIGN_4(_value)      (((_value) & 0x3) ? TRUE : FALSE)
+ #endif /* IS_NOT_ALIGN_4 */
++#ifndef MIN
+ 
+ #define MIN(a, b) (((a) < (b)) ? (a) : (b))
++#endif
++#ifndef MAX
+ #define MAX(a, b) (((a) > (b)) ? (a) : (b))
++#endif
+ 
+ 
+ /**
+diff --git a/connectivity/bt/mt66xx/include/btmtk_define.h b/connectivity/bt/mt66xx/include/btmtk_define.h
+index bf6633f..95bf13f 100644
+--- a/connectivity/bt/mt66xx/include/btmtk_define.h
++++ b/connectivity/bt/mt66xx/include/btmtk_define.h
+@@ -96,9 +96,13 @@
+ #ifndef IS_NOT_ALIGN_4
+ #define IS_NOT_ALIGN_4(_value)      (((_value) & 0x3) ? TRUE : FALSE)
+ #endif /* IS_NOT_ALIGN_4 */
++#ifndef MIN
+ 
+ #define MIN(a, b) (((a) < (b)) ? (a) : (b))
++#endif
++#ifndef MAX
+ #define MAX(a, b) (((a) > (b)) ? (a) : (b))
++#endif
+ 
+ 
+ /**
+diff --git a/connectivity/bt/mt76xx/sdio/btmtk_define.h b/connectivity/bt/mt76xx/sdio/btmtk_define.h
+index ab90102..5e9cdd4 100644
+--- a/connectivity/bt/mt76xx/sdio/btmtk_define.h
++++ b/connectivity/bt/mt76xx/sdio/btmtk_define.h
+@@ -29,9 +29,13 @@
+ #ifndef UNUSED
+ 	#define UNUSED(x) (void)(x)
+ #endif
++#ifndef MIN
+ 
+ #define MIN(a, b) (((a) < (b)) ? (a) : (b))
++#endif
++#ifndef MAX
+ #define MAX(a, b) (((a) > (b)) ? (a) : (b))
++#endif
+ 
+ /**
+  * Log level definition
+diff --git a/connectivity/common/common_main/linux/stp_uart.c b/connectivity/common/common_main/linux/stp_uart.c
+index 595a47e..9cd9643 100644
+--- a/connectivity/common/common_main/linux/stp_uart.c
++++ b/connectivity/common/common_main/linux/stp_uart.c
+@@ -43,9 +43,13 @@
+ #define N_MTKSTP              (15 + 1)	/* refer to linux tty.h use N_HCI. */
+ 
+ #define HCIUARTSETPROTO        _IOW('U', 200, int)
++#ifndef MAX
+ 
+ #define MAX(a, b)        ((a) > (b) ? (a) : (b))
++#endif
++#ifndef MIN
+ #define MIN(a, b)        ((a) < (b) ? (a) : (b))
++#endif
+ 
+ #define PFX                         "[UART] "
+ #define UART_LOG_LOUD                 4
+diff --git a/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-internal.c b/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-internal.c
+index c6bf20b..0ebb5c1 100644
+--- a/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-internal.c
++++ b/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-internal.c
+@@ -89,8 +89,10 @@ static const unsigned long K[64] = {
+ #define Gamma0(x) (S(x, 7) ^ S(x, 18) ^ R(x, 3))
+ #define Gamma1(x) (S(x, 17) ^ S(x, 19) ^ R(x, 10))
+ #ifndef MIN
++#ifndef MIN
+ #define MIN(x, y) (((x) < (y)) ? (x) : (y))
+ #endif
++#endif
+ 
+ /* compress 512-bits */
+ static int
+diff --git a/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha512-internal.c b/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha512-internal.c
+index 995cc3a..d1e389d 100644
+--- a/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha512-internal.c
++++ b/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha512-internal.c
+@@ -101,8 +101,10 @@ static const u64 K[80] = {
+ #define Gamma0(x) (S(x, 1) ^ S(x, 8) ^ R(x, 7))
+ #define Gamma1(x) (S(x, 19) ^ S(x, 61) ^ R(x, 6))
+ #ifndef MIN
++#ifndef MIN
+ #define MIN(x, y) (((x) < (y)) ? (x) : (y))
+ #endif
++#endif
+ 
+ #define ROR64c(x, y)                                                           \
+ 	(((((x)&CONST64(0xFFFFFFFFFFFFFFFF)) >> ((u64)(y)&CONST64(63))) |      \
+diff --git a/gpu/gpu_mali/mali_avalon/mali-r44p0/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_avalon/mali-r44p0/drivers/gpu/arm/midgard/mali_malisw.h
+index d9db189..eb4968b 100644
+--- a/gpu/gpu_mali/mali_avalon/mali-r44p0/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_avalon/mali-r44p0/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_mali/mali_avalon/mali-r44p1/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_avalon/mali-r44p1/drivers/gpu/arm/midgard/mali_malisw.h
+index d9db189..eb4968b 100644
+--- a/gpu/gpu_mali/mali_avalon/mali-r44p1/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_avalon/mali-r44p1/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_mali/mali_valhall/mali-r37p0/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_valhall/mali-r37p0/drivers/gpu/arm/midgard/mali_malisw.h
+index 92c8d31..2f66fc4 100644
+--- a/gpu/gpu_mali/mali_valhall/mali-r37p0/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_valhall/mali-r37p0/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_mali/mali_valhall/mali-r38p0/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_valhall/mali-r38p0/drivers/gpu/arm/midgard/mali_malisw.h
+index d25c29f..d4e0067 100644
+--- a/gpu/gpu_mali/mali_valhall/mali-r38p0/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_valhall/mali-r38p0/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_mali/mali_valhall/mali-r38p1/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_valhall/mali-r38p1/drivers/gpu/arm/midgard/mali_malisw.h
+index d25c29f..d4e0067 100644
+--- a/gpu/gpu_mali/mali_valhall/mali-r38p1/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_valhall/mali-r38p1/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_mali/mali_valhall/mali-r43p0/drivers/gpu/arm/midgard/mali_malisw.h b/gpu/gpu_mali/mali_valhall/mali-r43p0/drivers/gpu/arm/midgard/mali_malisw.h
+index d9db189..eb4968b 100644
+--- a/gpu/gpu_mali/mali_valhall/mali-r43p0/drivers/gpu/arm/midgard/mali_malisw.h
++++ b/gpu/gpu_mali/mali_valhall/mali-r43p0/drivers/gpu/arm/midgard/mali_malisw.h
+@@ -36,7 +36,9 @@
+  * As a macro it may evaluate its arguments more than once.
+  * Refer to MAX macro for more details
+  */
++#ifndef MIN
+ #define MIN(x, y)	((x) < (y) ? (x) : (y))
++#endif
+ 
+ /**
+  * MAX - Return the greater of two values.
+@@ -50,7 +52,9 @@
+  * to retrieve the min and max of two values, consider using a conditional swap
+  * instead.
+  */
++#ifndef MAX
+ #define MAX(x, y)	((x) < (y) ? (y) : (x))
++#endif
+ 
+ /**
+  * CSTD_UNUSED - Function-like macro for suppressing unused variable warnings.
+diff --git a/gpu/gpu_rgx/m1.15ED6070602/include/img_defs.h b/gpu/gpu_rgx/m1.15ED6070602/include/img_defs.h
+index 43983de..e0daf5a 100644
+--- a/gpu/gpu_rgx/m1.15ED6070602/include/img_defs.h
++++ b/gpu/gpu_rgx/m1.15ED6070602/include/img_defs.h
+@@ -438,13 +438,17 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ #define BITMASK_HAS(f, m)     (((f) & (m)) == (m)) /* the bits from the mask are all set */
+ #define BITMASK_ANY(f, m)     (((f) & (m)) != 0U)  /* any bit from the mask is set */
+ 
++#ifndef MAX
+ #ifndef MAX
+ #define MAX(a ,b)	(((a) > (b)) ? (a) : (b))
+ #endif
++#endif
+ 
++#ifndef MIN
+ #ifndef MIN
+ #define MIN(a, b)	(((a) < (b)) ? (a) : (b))
+ #endif
++#endif
+ 
+ #ifndef CLAMP
+ #define CLAMP(min, max, n)  ((n) < (min) ? (min) : ((n) > (max) ? (max) : (n)))
+diff --git a/gpu/gpu_rgx/m1.15ED6070602/services/shared/common/mem_utils.c b/gpu/gpu_rgx/m1.15ED6070602/services/shared/common/mem_utils.c
+index 1244e24..eaa998c 100644
+--- a/gpu/gpu_rgx/m1.15ED6070602/services/shared/common/mem_utils.c
++++ b/gpu/gpu_rgx/m1.15ED6070602/services/shared/common/mem_utils.c
+@@ -96,8 +96,10 @@ uint256_t;
+ 
+ #if defined(__GNUC__)
+ 
++#ifndef MIN
+ #ifndef MIN
+ #define MIN(a, b) \
++#endif
+  ({__typeof(a) _a = (a); __typeof(b) _b = (b); _a > _b ? _b : _a;})
+ #endif
+ 
+diff --git a/met_drv_v3/BUILD.bazel b/met_drv_v3/BUILD.bazel
+new file mode 100644
+index 0000000..6610096
+--- /dev/null
++++ b/met_drv_v3/BUILD.bazel
+@@ -0,0 +1,39 @@
++load("//build/bazel_mgk_rules:mgk_ko.bzl", "define_mgk_ko")
++
++package(
++    default_visibility = [
++        "//visibility:public",
++    ],
++)
++
++define_mgk_ko(
++    name = "met_drv_v3",
++    srcs = glob([
++        "**/*.c",
++        "**/*.h",
++        "**/Kbuild",
++        "**/Makefile",
++    ]),
++    outs = [
++        "met.ko",
++    ],
++    deps = [
++        "//vendor/mediatek/kernel_modules/met_drv_v3/met_api:met_api_v3_cus",
++    ],
++)
++
++define_mgk_ko(
++    name = "met_drv_v3_default",
++    srcs = glob([
++        "**/*.c",
++        "**/*.h",
++        "**/Kbuild",
++        "**/Makefile",
++    ]),
++    outs = [
++        "met.ko",
++    ],
++    deps = [
++        "//vendor/mediatek/kernel_modules/met_drv_v3/met_api:met_api_v3_int",
++    ],
++)
+diff --git a/met_drv_v3/met_api/BUILD.bazel b/met_drv_v3/met_api/BUILD.bazel
+new file mode 100644
+index 0000000..302a51b
+--- /dev/null
++++ b/met_drv_v3/met_api/BUILD.bazel
+@@ -0,0 +1,33 @@
++load("//build/bazel_mgk_rules:mgk_ko.bzl", "define_mgk_ko")
++
++package(
++    default_visibility = [
++        "//visibility:public",
++    ],
++)
++
++define_mgk_ko(
++    name = "met_api_v3_cus",
++    srcs = glob([
++        "**/*.c",
++        "**/*.h",
++        "**/Kbuild",
++        "**/Makefile",
++    ]),
++    outs = [
++        "met_api_v3_cus.ko",
++    ],
++)
++
++define_mgk_ko(
++    name = "met_api_v3_int",
++    srcs = glob([
++        "**/*.c",
++        "**/*.h",
++        "**/Kbuild",
++        "**/Makefile",
++    ]),
++    outs = [
++        "met_api_v3_int.ko",
++    ],
++)
+diff --git a/udc/deflate.c b/udc/deflate.c
+index d129fad..08b01b0 100644
+--- a/udc/deflate.c
++++ b/udc/deflate.c
+@@ -1570,7 +1570,9 @@ local void fill_window(deflate_state *s)
+ #define MAX_STORED 65535
+ 
+ /* Minimum of a and b. */
++#ifndef MIN
+ #define MIN(a, b) ((a) > (b) ? (b) : (a))
++#endif
+ 
+ /* ===========================================================================
+  * Copy without compression as much as possible from the input stream, return
+-- 
+2.34.1
+

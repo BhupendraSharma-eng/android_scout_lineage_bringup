@@ -1,0 +1,2 @@
+require board=scout
+require version-bootloader=0x0001

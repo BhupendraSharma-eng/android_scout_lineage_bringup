@@ -1,0 +1,44 @@
+# Secrets — never commit
+*.pem
+*.key
+.env
+.env.*
+
+# Stock firmware & extracted images
+firmware_staging/
+firmware_extract/
+super.img
+super.img_sparsechunk.*
+*.img
+!android_device_motorola_scout/prebuilts/.gitkeep
+
+# Kernel prebuilts (large; deploy via build_kernel.sh / deploy_prebuilts.sh)
+android_device_motorola_scout/prebuilts/Image.gz
+android_device_motorola_scout/prebuilts/dtb
+android_device_motorola_scout/prebuilts/dtbo.img
+android_device_motorola_scout/prebuilts/modules/
+
+# Proprietary vendor blobs (extract locally from stock ROM)
+android_vendor_motorola_scout/proprietary/
+
+# Full kernel / module trees (cloned via scout.xml manifest)
+android_kernel_motorola_scout-modules/
+android_scout_kernel_manifest/
+android_vendor_mediatek_kernel_modules/
+android_motorola_kernel_modules/
+scout_kernel/
+
+# Build outputs
+out/
+scout_build/recovery_build.log
+scout_build/soong_patch_loop.log
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Legacy duplicate dirs (use android_* names)
+device_motorola_scout/
+vendor_motorola_scout/

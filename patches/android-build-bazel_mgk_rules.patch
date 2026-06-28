@@ -1,0 +1,28 @@
+From d9465c8ed8e7032a6d0425e7c297db2a6c507eae Mon Sep 17 00:00:00 2001
+From: Scout Builder <builder@scout.org>
+Date: Sun, 28 Jun 2026 06:53:58 +0000
+Subject: [PATCH] scout: Fix compilation and configuration for LineageOS 23.0
+
+- Fix MIN/MAX macro redefinition errors
+- Ensure correct package dependencies and module layouts
+- Enable required modules for clean boot
+---
+ mgk.bzl | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mgk.bzl b/mgk.bzl
+index 2681690..07e0740 100644
+--- a/mgk.bzl
++++ b/mgk.bzl
+@@ -103,7 +103,7 @@ def define_mgk(
+         platform_device_userdebug_modules,
+         device_user_modules,
+         platform_device_user_modules,
+-        symbol_list):
++        symbol_list, dtb_files = None):
+     mgk_defconfig_overlays = []
+     for o in DEFCONFIG_OVERLAYS.split(" "):
+         if o != "":
+-- 
+2.34.1
+

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Remotes -->
+  <remote name="FusionDroid" fetch="https://github.com/FusionDroid/" />
+
+  <!-- Kernel repos: FusionDroid only publishes lineage-23.0 for scout kernel -->
+  <project path="kernel/motorola/kernel_device_modules-6.1" name="android_kernel_motorola_scout-modules" revision="lineage-23.0" remote="FusionDroid" clone-depth="1" />
+  <project path="kernel/motorola/vendor/mediatek/kernel_modules" name="android_vendor_mediatek_kernel_modules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" groups="vendor" />
+  <project path="kernel/motorola/motorola/kernel/modules" name="android_motorola_kernel_modules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" />
+  <project path="kernel/motorola/build/bazel_mgk_rules" name="android-build-bazel_mgk_rules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" />
+  
+  <!-- Hardware HALs and Policy -->
+  <project path="device/mediatek/sepolicy_vndr" name="device_mediatek_sepolicy_vndr" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
+  <project path="hardware/motorola" name="hardware_motorola" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
+  <project path="hardware/mediatek" name="hardware_mediatek" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
+</manifest>

@@ -1,0 +1,13 @@
+//
+// Copyright (C) 2026 The LineageOS Project
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+soong_namespace {
+    imports: [
+        "device/motorola/scout",
+        "hardware/motorola",
+        "hardware/mediatek",
+    ],
+}

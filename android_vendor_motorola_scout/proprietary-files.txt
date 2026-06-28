@@ -1,0 +1,24 @@
+# Camera Configurations & Firmware
+vendor/firmware/mot_scout_imx896_eeprom.bin
+vendor/firmware/mot_scout_s5kjns_eeprom.bin
+vendor/firmware/mot_scout_gc13a2_eeprom.bin
+vendor/firmware/mot_scout_s5k3k1_eeprom.bin
+
+# Audio Configurations
+vendor/etc/audio_policy_configuration.xml
+vendor/etc/audio_device_policy_configuration.xml
+
+# Sensors & Calibration
+vendor/bin/hw/android.hardware.sensors@2.1-service.multihal
+vendor/etc/sensors/hwm-sensor.json
+
+# MediaTek Proprietary services & display PQ
+vendor/bin/hw/vendor.mediatek.hardware.pq_aidl-service
+vendor/lib64/libmtkpq_prot.so
+vendor/lib64/libpq_prot.so
+vendor/lib/libmtkpq_prot.so
+vendor/lib/libpq_prot.so
+
+# Thermal & Power
+vendor/etc/thermal.conf
+vendor/etc/powerhint.json
