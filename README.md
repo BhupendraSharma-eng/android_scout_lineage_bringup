@@ -2,6 +2,8 @@
 
 LineageOS device bring-up for **Motorola Edge 60 Fusion** (codename `scout`, Indian variant `scout_g`, MediaTek mt6878).
 
+**Repository:** https://github.com/BhupendraSharma-eng/android_scout_lineage_bringup
+
 This repository archives our development work: device tree, vendor makefiles, build tooling, kernel patches, and documented findings. The goal is to upstream improvements to [FusionDroid](https://github.com/FusionDroid) via pull requests once the ROM boots.
 
 ## Repository layout
