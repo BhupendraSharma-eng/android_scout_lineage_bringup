@@ -12,14 +12,13 @@ super.img_sparsechunk.*
 *.img
 !android_device_motorola_scout/prebuilts/.gitkeep
 
-# Kernel prebuilts (large; deploy via build_kernel.sh / deploy_prebuilts.sh)
-android_device_motorola_scout/prebuilts/Image.gz
-android_device_motorola_scout/prebuilts/dtb
-android_device_motorola_scout/prebuilts/dtbo.img
-android_device_motorola_scout/prebuilts/modules/
+# Kernel prebuilts (regenerate with tools/extract_stock_prebuilts.sh)
+android_device_motorola_scout/prebuilts/*
+!android_device_motorola_scout/prebuilts/.gitkeep
 
 # Proprietary vendor blobs (extract locally from stock ROM)
 android_vendor_motorola_scout/proprietary/
+android_vendor_motorola_scout/radio/
 
 # Full kernel / module trees (cloned via scout.xml manifest)
 android_kernel_motorola_scout-modules/

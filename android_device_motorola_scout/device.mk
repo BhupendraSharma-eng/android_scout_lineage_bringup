@@ -1,30 +1,184 @@
 #
-# Copyright (C) 2026 The LineageOS Project
+# Copyright (C) The LineageOS Project
 #
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# Inherit from proprietary vendor makefile when available (deferred for recovery-first)
-# $(call inherit-product-if-exists, vendor/motorola/scout/scout-vendor.mk)
+DEVICE_PATH := device/motorola/scout
 
-# Overlays (RRO overlays for device-specific resources)
-DEVICE_PACKAGE_OVERLAYS += \
-    device/motorola/scout/overlay
+# Enforce generic ramdisk allow list
+$(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 
-# Rootdir copy files (fstab, init scripts — ramdisk only for recovery-first)
+# Project ID Quota
+$(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
+
+# Virtual A/B with vendor ramdisk (zstd compressed snapshots)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/virtual_ab_ota/launch_with_vendor_ramdisk.mk)
+PRODUCT_VIRTUAL_AB_COMPRESSION_METHOD := zstd
+
+AB_OTA_POSTINSTALL_CONFIG += \
+    RUN_POSTINSTALL_system=true \
+    POSTINSTALL_PATH_system=system/bin/otapreopt_script \
+    FILESYSTEM_TYPE_system=erofs \
+    POSTINSTALL_OPTIONAL_system=true
+
+AB_OTA_POSTINSTALL_CONFIG += \
+    RUN_POSTINSTALL_vendor=true \
+    POSTINSTALL_PATH_vendor=bin/checkpoint_gc \
+    FILESYSTEM_TYPE_vendor=erofs \
+    POSTINSTALL_OPTIONAL_vendor=true
+
+PRODUCT_PACKAGES += \
+    checkpoint_gc \
+    otapreopt_script \
+    update_engine \
+    update_engine_sideload \
+    update_verifier
+
+# Display density (1220x2712 @ 450 dpi)
+PRODUCT_AAPT_CONFIG := normal
+PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+
+# Shipping API level (stock: ro.product.first_api_level=35, ro.board.first_api_level=34)
+PRODUCT_SHIPPING_API_LEVEL := 35
+BOARD_SHIPPING_API_LEVEL := 34
+
+# Stock vendor is Android 14 (ro.vndk.version=34): ship the VNDK v34 APEX
+PRODUCT_EXTRA_VNDK_VERSIONS := 34
+
+# Partitions
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+
+# Audio
+# HIDL audio service wrapper; the stock audio.primary.mediatek / @7.1-impl blobs do the work.
+PRODUCT_PACKAGES += \
+    android.hardware.audio.service.mediatek \
+    android.hardware.audio.effect@7.0-impl \
+    android.hardware.bluetooth.audio@2.1-impl \
+    audio.bluetooth.default \
+    audio.r_submix.default \
+    audio.usb.default
+
+# Bluetooth
+PRODUCT_PACKAGES += \
+    android.hardware.bluetooth-service.mediatek
+
+# Bootcontrol
+PRODUCT_PACKAGES += \
+    android.hardware.boot-service.mediatek \
+    android.hardware.boot-service.mediatek_recovery
+
+# Chipinfo / connectivity
+PRODUCT_PACKAGES += \
+    chipinfo \
+    conninfra_loader
+
+# DRM
+PRODUCT_PACKAGES += \
+    android.hardware.drm-service.clearkey
+
+# Graphics
+PRODUCT_PACKAGES += \
+    android.hardware.memtrack-service.mediatek \
+    android.hardware.renderscript@1.0-impl
+
+# Health
+PRODUCT_PACKAGES += \
+    android.hardware.health-service.mediatek \
+    android.hardware.health-service.mediatek-recovery
+
+# Init
+PRODUCT_PACKAGES += \
+    fstab.mt6878 \
+    init.aee.rc \
+    init.cgroup.rc \
+    init.connectivity.common.rc \
+    init.connectivity.rc \
+    init_conninfra.rc \
+    init.mmi.backup.trustlet.rc \
+    init.mmi.chipset.rc \
+    init.mmi.overlay.rc \
+    init.mmi.rc \
+    init.mmi.tcmd.rc \
+    init.mmi.usb.configfs.rc \
+    init.modem.rc \
+    init.mt6878.rc \
+    init.mt6878.usb.rc \
+    init.mtkgki.rc \
+    init.project.rc \
+    init.pstore.rc \
+    init.recovery.mt6878.rc \
+    init.sensor_2_0.rc \
+    ueventd.mt6878.rc
+
 PRODUCT_COPY_FILES += \
-    device/motorola/scout/rootdir/etc/fstab.mt6878:$(TARGET_COPY_OUT_RAMDISK)/fstab.mt6878
+    $(DEVICE_PATH)/init/fstab.mt6878:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.mt6878
 
-# Device-specific properties
-PRODUCT_PROPERTY_OVERRIDES += \
-    ro.sf.lcd_density=400 \
-    ro.telephony.default_network=26
+# Keystore (Wi-Fi)
+PRODUCT_PACKAGES += \
+    android.system.wifi.keystore@1.0.vendor \
+    libkeystore-engine-wifi-hidl:64 \
+    libkeystore-wifi-hidl:64
 
-# Soong namespaces — device only for recovery-first (re-add hardware/* for full ROM)
+# NFC / Secure element (NFC SKUs: bn, bne, dn, dne)
+PRODUCT_PACKAGES += \
+    android.hardware.nfc-service.nxp \
+    android.hardware.secure_element-service.nxp \
+    com.android.nfc_extras \
+    Tag
+
+# ODM SKU permissions (sku/permissions/sku_<sku>/ -> odm/etc/permissions/sku_<sku>/)
+PRODUCT_COPY_FILES += \
+    $(call find-copy-subdir-files,*,$(DEVICE_PATH)/sku/permissions,$(TARGET_COPY_OUT_ODM)/etc/permissions)
+
+# Overlays (MediaTek system-side resources)
+$(call inherit-product, hardware/mediatek/overlay/mssi.mk)
+
+# Properties
+include hardware/mediatek/configs/properties/vendor_logtag.mk
+
+# Radio / IMS (MediaTek telephony frameworks)
+$(call inherit-product, hardware/mediatek/frameworks/mediatek-frameworks.mk)
+ENABLE_VENDOR_RIL_SERVICE := true
+
+# Sensors (AOSP multihal; stock sensors.mt6878 / sensors.moto sub-HALs)
+PRODUCT_PACKAGES += \
+    android.hardware.sensors-service.multihal
+
+# Shims
+PRODUCT_PACKAGES += \
+    libaed
+
+# Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
-    device/motorola/scout
+    $(DEVICE_PATH) \
+    hardware/mediatek \
+    hardware/mediatek/libmtkperf_client \
+    hardware/mediatek/libion_mtk \
+    hardware/mediatek/wlan/wifi_hal \
+    hardware/motorola
 
-# NOTE: Full HAL package list (audio.primary.mt6878, gralloc.mt6878, hwcomposer.mt6878,
-# sensors.mt6878, NFC, vibrator, thermal, power) is intentionally omitted for the
-# recovery-first build. These will be re-added and corrected against actual
-# hardware/mediatek module names during the full-ROM phase.
+# Thermal / Power
+# Stock MediaTek thermal and mtkpower HALs are shipped as blobs (tuned configs
+# under vendor/etc/thermal and vendor/etc/power_app_cfg.xml). Moving to the
+# source HALs needs device-tested thermal_info_config.json / powerhint.json.
+
+# USB
+PRODUCT_PACKAGES += \
+    android.hardware.usb-service.mediatek \
+    android.hardware.usb.gadget-service.mediatek
+
+# Vibrator
+PRODUCT_PACKAGES += \
+    android.hardware.vibrator-service.mediatek
+
+# Wi-Fi
+PRODUCT_PACKAGES += \
+    android.hardware.wifi-service \
+    hostapd \
+    wpa_supplicant \
+    wpa_supplicant.conf \
+    wlan_assistant
+
+# Inherit the proprietary files
+$(call inherit-product, vendor/motorola/scout/scout-vendor.mk)

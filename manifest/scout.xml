@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<manifest>
-  <!-- Remotes -->
-  <remote name="FusionDroid" fetch="https://github.com/FusionDroid/" />
+<!--
+  Local manifest for scout on lineage-24.0.
+  Copy to .repo/local_manifests/scout.xml after `repo init -b lineage-24.0`.
 
-  <!-- Kernel repos: FusionDroid only publishes lineage-23.0 for scout kernel -->
-  <project path="kernel/motorola/kernel_device_modules-6.1" name="android_kernel_motorola_scout-modules" revision="lineage-23.0" remote="FusionDroid" clone-depth="1" />
-  <project path="kernel/motorola/vendor/mediatek/kernel_modules" name="android_vendor_mediatek_kernel_modules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" groups="vendor" />
-  <project path="kernel/motorola/motorola/kernel/modules" name="android_motorola_kernel_modules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" />
-  <project path="kernel/motorola/build/bazel_mgk_rules" name="android-build-bazel_mgk_rules" remote="FusionDroid" revision="lineage-23.0" clone-depth="1" />
-  
-  <!-- Hardware HALs and Policy -->
-  <project path="device/mediatek/sepolicy_vndr" name="device_mediatek_sepolicy_vndr" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
-  <project path="hardware/motorola" name="hardware_motorola" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
-  <project path="hardware/mediatek" name="hardware_mediatek" remote="FusionDroid" revision="lineage-23.2" clone-depth="1" />
+  Uses the official LineageOS MediaTek / Motorola repos (same as the Lineage
+  Motorola MediaTek devices, e.g. lyriq). The stock GKI kernel is used as a
+  prebuilt (tools/extract_stock_prebuilts.sh), so no kernel source repos are
+  needed. The FusionDroid kernel manifest used on lineage-23.2 is in git history.
+-->
+<manifest>
+  <project path="device/mediatek/sepolicy_vndr" name="LineageOS/android_device_mediatek_sepolicy_vndr" remote="github" revision="lineage-24.0" />
+  <project path="hardware/mediatek" name="LineageOS/android_hardware_mediatek" remote="github" revision="lineage-24.0" />
+  <project path="hardware/motorola" name="LineageOS/android_hardware_motorola" remote="github" revision="lineage-24.0" />
 </manifest>

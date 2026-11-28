@@ -4,27 +4,28 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# Inherit from common LineageOS configurations
-$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_base_telephony.mk)
-$(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+# Inherit from those products. Most specific first.
+$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
+$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
-# Inherit from device configuration
+# Inherit from device makefile.
 $(call inherit-product, device/motorola/scout/device.mk)
 
-# Device identifier metadata
+# Inherit some common Lineage stuff.
+$(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+
+TARGET_BOOT_ANIMATION_RES := 1080
+
 PRODUCT_NAME := lineage_scout
 PRODUCT_DEVICE := scout
-PRODUCT_BRAND := Motorola
-PRODUCT_MODEL := Motorola Edge 60 Fusion
 PRODUCT_MANUFACTURER := motorola
+PRODUCT_BRAND := motorola
+PRODUCT_MODEL := motorola edge 60 fusion
 
-# Target build fingerprints (can be refined with stock dump values for safety checks)
 PRODUCT_GMS_CLIENTID_BASE := android-motorola
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    PRODUCT_NAME=scout \
-    PRIVATE_BUILD_DESC="scout_g-user 16 W1VCS36H.14-20-19-4 release-keys"
-
-# Set build fingerprint
-BUILD_FINGERPRINT := motorola/scout_g/scout:16/W1VCS36H.14-20-19-4/release-keys:user/release-keys
+    BuildDesc="scout_g_sys-user 17 A171VCH.41-15 ef707c-3e9297 release-keys" \
+    BuildFingerprint=motorola/scout_g_sys/scout:17/A171VCH.41-15/ef707c-3e9297:user/release-keys \
+    DeviceName=scout \
+    DeviceProduct=scout_g_sys
