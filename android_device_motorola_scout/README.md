@@ -21,7 +21,7 @@ kernel, stock vendor blobs, and HALs built from `hardware/mediatek` / `hardware/
 | Path | What |
 |---|---|
 | `BoardConfig.mk`, `device.mk`, `lineage_scout.mk` | Board and product configuration |
-| `proprietary-files.txt` | 2996 stock blobs (generated, see below) |
+| `proprietary-files.txt` | 2998 stock blobs (generated, see below) |
 | `proprietary-firmware.txt` | 18 A/B firmware images, SHA-1 pinned to A171VCH.41-15 |
 | `extract-files.py`, `setup-makefiles.py` | lineage-24.0 extract-utils scripts + blob fixups |
 | `init/` | Vendor init scripts, `ueventd`, `fstab.mt6878`, recovery rc (from stock, as source) |

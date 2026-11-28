@@ -41,3 +41,5 @@ scout_build/soong_patch_loop.log
 # SSH control socket / cached host IP
 .scout-host
 
+runs/
+tools/loop/runs/

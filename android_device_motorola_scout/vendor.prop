@@ -27,3 +27,6 @@ ro.crypto.volume.filenames_mode=aes-256-cts
 # SoC
 ro.soc.manufacturer=Mediatek
 ro.soc.model=MT6878
+
+# TEMPORARY for bring-up: log (not crash on) missing privapp allowlist entries
+ro.control_privapp_permissions=log

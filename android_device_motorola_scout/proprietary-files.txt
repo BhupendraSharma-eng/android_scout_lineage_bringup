@@ -1454,6 +1454,7 @@ system_ext/lib64/vendor.mediatek.hardware.neuropilot.scheduling-V1-ndk.so
 vendor/bin/hw/android.hardware.lights-service.mediatek
 vendor/bin/hw/android.hardware.media.c2@1.2-mediatek-64b
 vendor/bin/hw/android.hardware.thermal-service.mediatek:vendor/bin/hw/android.hardware.thermal-service.mediatek-stock
+vendor/bin/hw/android.hardware.vibrator-service.mediatek:vendor/bin/hw/android.hardware.vibrator-service.mediatek-richtap
 vendor/bin/hw/vendor.mediatek.hardware.mtkpower-service.mediatek
 vendor/bin/hw/vendor.mediatek.hardware.mtkpower_applist-service.mediatek
 vendor/etc/ArmHDCP_MediatekGP.cfg
@@ -3066,6 +3067,7 @@ vendor/bin/hw/motorola.hardware.haptic-service
 vendor/etc/init/motorola.hardware.haptic-service.rc
 vendor/etc/init/vibrator-mtk-default.rc
 vendor/etc/vintf/manifest/motorola.hardware.haptic.xml
+vendor/etc/vintf/manifest/vibrator-mtk-default.xml
 vendor/lib64/libaacvibrator.so
 vendor/lib64/libtiktapvibrator.so
 vendor/lib64/motorola.hardware.haptic-V2-ndk.so

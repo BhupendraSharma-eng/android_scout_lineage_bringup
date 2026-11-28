@@ -31,6 +31,8 @@ BOARD_DTB_OFFSET := 0x07c88000
 BOARD_KERNEL_PAGESIZE := 4096
 BOARD_KERNEL_IMAGE_NAME := Image.gz
 BOARD_VENDOR_CMDLINE := bootopt=64S3,32N2,64N2
+# TEMPORARY for bring-up: no device sepolicy yet; remove once denials are fixed
+BOARD_BOOTCONFIG += androidboot.selinux=permissive
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_MKBOOTIMG_ARGS += --kernel_offset $(BOARD_KERNEL_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)
@@ -154,6 +156,7 @@ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
     hardware/mediatek/vintf/mediatek_framework_compatibility_matrix.xml
 
 # Properties
+TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor_stock.prop
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 

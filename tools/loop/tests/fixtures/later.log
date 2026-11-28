@@ -1,0 +1,6 @@
+01-02 00:00:00.000 100 100 I SystemServer: Starting system services
+01-02 00:00:01.000 101 101 E AndroidRuntime: FATAL EXCEPTION: main
+01-02 00:00:01.001 101 101 E AndroidRuntime: Process: org.example.scout, PID: 101
+01-02 00:00:01.002 101 101 E AndroidRuntime: java.lang.IllegalStateException: fixture
+01-02 00:00:01.003 101 101 E AndroidRuntime:     at org.example.scout.Main.start(Main.java:10)
+01-02 00:00:02.000 100 100 E ActivityManager: ANR in org.example.sensor

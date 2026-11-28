@@ -71,7 +71,6 @@ EXCLUDE_RULES = [
     (r'/android\.hardware\.health-service\.example(\.rc|\.xml)?$', 'hardware/mediatek: android.hardware.health-service.mediatek'),
     (r'/android\.hardware\.memtrack-service\.mediatek(\.rc)?$|/memtrack-mediatek\.xml$', 'hardware/mediatek: memtrack'),
     (r'/android\.hardware\.usb(\.gadget)?-aidl-service\.mediatek(v1\.0)?(\.rc|\.xml)?$', 'hardware/mediatek: usb/gadget'),
-    (r'/android\.hardware\.vibrator-service\.mediatek(\.rc)?$|/vibrator-mtk-default\.xml$', 'hardware/mediatek: vibrator'),
     (r'/android\.hardware\.wifi-service(-lazy)?(\.rc|\.xml)?$', 'AOSP: android.hardware.wifi-service + libwifi-hal-mediatek'),
     (r'/(hostapd|wpa_supplicant|hostapd_cli|wpa_cli)$|/hostapd\.android\.rc$|/android\.hardware\.wifi\.(hostapd|supplicant)(-service)?\.(xml|rc)$',
      'AOSP: hostapd / wpa_supplicant'),
@@ -351,6 +350,8 @@ LINE_OVERRIDES = {
     'vendor/lib64/libkeymint.so': 'vendor/lib64/libkeymint.so:vendor/lib64/libkeymint-mtk.so;FIX_SONAME',
     'vendor/lib64/lib_android_keymaster_keymint_utils.so':
         'vendor/lib64/lib_android_keymaster_keymint_utils.so:vendor/lib64/lib_android_keymaster_keymint_utils-mtk.so;FIX_SONAME',
+    'vendor/bin/hw/android.hardware.vibrator-service.mediatek':
+        'vendor/bin/hw/android.hardware.vibrator-service.mediatek:vendor/bin/hw/android.hardware.vibrator-service.mediatek-richtap',
     'vendor/bin/hw/android.hardware.thermal-service.mediatek':
         'vendor/bin/hw/android.hardware.thermal-service.mediatek:vendor/bin/hw/android.hardware.thermal-service.mediatek-stock',
     'vendor/lib64/mt6878/libmnl.so': 'vendor/lib64/mt6878/libmnl.so:vendor/lib64/libmnl-mtk.so;FIX_SONAME',

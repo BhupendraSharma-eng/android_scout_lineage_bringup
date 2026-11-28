@@ -1,0 +1,8 @@
+01-01 00:00:01.000 100 100 I Zygote: started
+01-01 00:00:02.000 101 101 E linker: CANNOT LINK EXECUTABLE "/vendor/bin/hw/scout": cannot locate symbol "initScout" referenced by "/vendor/lib64/libscout.so"
+01-01 00:00:03.000 1 1 E init: Service 'vendor.scout' (pid 101) exited with status 1
+01-01 00:00:04.000 1 1 E init: Service 'vendor.scout' (pid 102) exited with status 1
+01-01 00:00:05.000 103 103 E servicemanager: Could not find android.hardware.power.IPower/default
+01-01 00:00:06.000 103 103 E servicemanager: android.hardware.power.IPower/default is not declared in VINTF
+01-01 00:00:07.000 1 1 W audit: avc: denied { write read } for scontext=u:r:hal_power_default:s0 tcontext=u:object_r:sysfs:s0 tclass=file
+01-01 00:00:08.000 1 1 W audit: avc: denied { read write } for scontext=u:r:hal_power_default:s0 tcontext=u:object_r:sysfs:s0 tclass=file

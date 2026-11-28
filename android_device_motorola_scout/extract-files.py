@@ -66,6 +66,9 @@ blob_fixups: blob_fixups_user_type = {
         .replace_needed('libkeymint.so', 'libkeymint-mtk.so'),
     'vendor/lib64/libkeymint-mtk.so': blob_fixup()
         .replace_needed('lib_android_keymaster_keymint_utils.so', 'lib_android_keymaster_keymint_utils-mtk.so'),
+    # Stock Awinic RichTap vibrator HAL (aw862xx) installed as -richtap; hardware/mediatek's HAL only drives leds/vibrator
+    'vendor/etc/init/vibrator-mtk-default.rc': blob_fixup()
+        .regex_replace(r'(/vendor/bin/hw/android\.hardware\.vibrator-service\.mediatek)(\s)', r'\1-richtap\2'),
     # Stock thermal HAL installed as -stock so it does not override hardware/mediatek's source module
     'vendor/etc/init/thermal-mediatek.rc': blob_fixup()
         .regex_replace(r'(/vendor/bin/hw/android\.hardware\.thermal-service\.mediatek)(\s)', r'\1-stock\2'),

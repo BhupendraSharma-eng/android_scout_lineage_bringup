@@ -168,9 +168,7 @@ PRODUCT_PACKAGES += \
     android.hardware.usb-service.mediatek \
     android.hardware.usb.gadget-service.mediatek
 
-# Vibrator
-PRODUCT_PACKAGES += \
-    android.hardware.vibrator-service.mediatek
+# Vibrator: stock Awinic RichTap HAL (blob, installed as -richtap), see extract-files.py
 
 # Wi-Fi
 PRODUCT_PACKAGES += \
