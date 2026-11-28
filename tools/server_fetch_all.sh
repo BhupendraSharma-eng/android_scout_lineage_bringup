@@ -27,6 +27,7 @@ mkdir -p "$SRC" "$WORK"
 # Keep the idle auto-stop away while this runs (removed on exit)
 sudo touch /var/lib/scout-keepalive
 trap 'sudo rm -f /var/lib/scout-keepalive' EXIT
+trap 'status "FAILED at line $LINENO: $BASH_COMMAND"' ERR
 
 # --- bring-up repo (device tree, manifest, tools) ---
 if [ -d "$WORK/bringup/.git" ]; then
@@ -57,6 +58,7 @@ done
 status "repo sync done ($(du -sh "$SRC" --exclude=.repo 2>/dev/null | cut -f1) checkout)"
 
 # --- device tree ---
+mkdir -p device/motorola/scout
 rsync -a --delete --exclude 'prebuilts/' "$WORK/bringup/android_device_motorola_scout/" device/motorola/scout/
 status "device tree installed"
 
@@ -65,6 +67,7 @@ until [ -e "$WORK/upload/.complete" ]; do
     status "waiting for upload ($(du -sh "$WORK/upload" 2>/dev/null | cut -f1) so far)"
     sleep 300
 done
+mkdir -p device/motorola/scout/prebuilts
 rsync -a --delete "$WORK/upload/prebuilts/" device/motorola/scout/prebuilts/
 cp "$WORK/upload/modules.load.vendor_ramdisk" "$WORK/upload/modules.load.vendor_ramdisk_recovery" device/motorola/scout/
 status "prebuilts installed ($(ls device/motorola/scout/prebuilts/modules/vendor_ramdisk | wc -l) modules)"
