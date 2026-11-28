@@ -111,6 +111,12 @@ blob_fixups: blob_fixups_user_type = {
         'vendor/lib64/mt6878/libpqconfig.so',
     ): blob_fixup()
         .replace_needed('android.hardware.sensors-V2-ndk.so', 'android.hardware.sensors-V3-ndk.so'),
+    (
+        'vendor/bin/hw/motorola.hardware.sensorext-service',
+        'vendor/lib64/hw/hwcomposer.mtk_common.so',
+        'vendor/lib64/hw/mt6878/vendor.mediatek.hardware.pq_aidl-impl.so',
+    ): blob_fixup()
+        .add_needed('libui_shim.so'),
 }  # fmt: skip
 
 module = ExtractUtilsModule(
