@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+
+     Framework compatibility matrix for the scout vendor-only (Motorola/Dolby/ZUI) HALs
+-->
+<compatibility-matrix version="9.0" type="framework">
+    <hal format="aidl" optional="true">
+        <name>com.motorola.hardware.display.panel</name>
+        <version>1</version>
+        <interface>
+            <name>IDisplayPanel</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>com.motorola.hardware.display.touch</name>
+        <version>1-3</version>
+        <interface>
+            <name>IMotTouch</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.fdr</name>
+        <version>1</version>
+        <interface>
+            <name>IFdrControl</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.haptic</name>
+        <version>1-2</version>
+        <interface>
+            <name>IMotHaptic</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.health</name>
+        <version>1</version>
+        <interface>
+            <name>IMotoHealth</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.health.storage</name>
+        <version>1</version>
+        <interface>
+            <name>IMotStorage</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.rpmb</name>
+        <version>1</version>
+        <interface>
+            <name>IMotoRpmbHardware</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.sarwifi</name>
+        <version>1</version>
+        <interface>
+            <name>IMtkWifi</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.dolby.dms</name>
+        <version>1</version>
+        <interface>
+            <name>IDms</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.zuialarm.hardware.alarm</name>
+        <version>1</version>
+        <interface>
+            <name>IAlarm</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>motorola.hardware.sensors</name>
+        <version>1-2</version>
+        <interface>
+            <name>ISensorExt</name>
+            <instance>default</instance>
+        </interface>
+        <interface>
+            <name>ISensorsCalibrate</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="hidl" optional="true">
+        <name>motorola.hardware.input</name>
+        <version>1.0-1</version>
+        <interface>
+            <name>IMotInput</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>
