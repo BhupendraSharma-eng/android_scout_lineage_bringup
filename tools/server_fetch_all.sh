@@ -18,7 +18,8 @@ SRC=${SRC:-$HOME/android/lineage}
 WORK=${WORK:-$HOME/scout_build}
 BRANCH=${BRANCH:-lineage-24.0}
 REPO_URL=${REPO_URL:-https://github.com/BhupendraSharma-eng/android_scout_lineage_bringup}
-JOBS=${JOBS:-16}
+# AOSP (googlesource) throttles parallel fetches with RESOURCE_EXHAUSTED; keep this low.
+JOBS=${JOBS:-4}
 
 status() { echo "$(date -u +%FT%TZ) $*" | tee -a "$WORK/STATUS"; }
 
@@ -45,12 +46,12 @@ cp "$WORK/bringup/manifest/scout.xml" .repo/local_manifests/scout.xml
 
 status "repo sync started (-j$JOBS)"
 ok=0
-for attempt in 1 2 3 4; do
-    if repo sync -c -j"$JOBS" --no-tags --optimized-fetch --force-sync --fail-fast; then
+for attempt in 1 2 3 4 5 6; do
+    if repo sync -c -j"$JOBS" --no-tags --optimized-fetch --force-sync; then
         ok=1; break
     fi
     status "repo sync attempt $attempt failed, retrying"
-    sleep $((attempt * 60))
+    sleep $((attempt * 300))   # back off: quota resets over minutes
 done
 [ "$ok" = 1 ] || { status "repo sync FAILED"; exit 1; }
 status "repo sync done ($(du -sh "$SRC" --exclude=.repo 2>/dev/null | cut -f1) checkout)"
