@@ -228,7 +228,4 @@
         <name>vendor.tsa.hdcp</name>
         <fqname>IHDCPInterface/default</fqname>
     </hal>
-    <sepolicy>
-        <version>34.0</version>
-    </sepolicy>
 </manifest>
