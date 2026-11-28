@@ -60,6 +60,9 @@ EXCLUDE_RULES = [
     # Overlays: stock ones are kept as an interim (to be replaced by source RROs);
     # only overlays targeting Google-only packages are dropped.
     (r'^vendor/(app|overlay)/(Google[^/]*|WifiResMainlineOverlay)/', 'targets Google-only package'),
+    # extract-utils cannot package APKs under vendor/overlay (no package rule) and the build
+    # refuses APKs in PRODUCT_COPY_FILES: these must be recreated as source RRO overlays.
+    (r'^vendor/overlay/', 'recreate as source RRO overlay (TODO)'),
     # HALs built from source (hardware/mediatek, hardware/motorola, AOSP)
     (r'/android\.hardware\.audio\.service\.mediatek(\.rc)?$', 'hardware/mediatek: android.hardware.audio.service.mediatek'),
     (r'/android\.hardware\.bluetooth(@1\.1)?-service-mediatek(\.rc|\.xml)?$', 'hardware/mediatek: android.hardware.bluetooth-service.mediatek'),

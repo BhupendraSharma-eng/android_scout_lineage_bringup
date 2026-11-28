@@ -1601,7 +1601,6 @@ vendor/lib64/libion_mtk.so
 vendor/lib64/libultrahdr_mtk.so
 vendor/lib64/libVkLayer_mtk_rt_sdk.so
 vendor/lib64/mt6878/libmtkcm_ipc_dummy.so;SYMLINK=vendor/lib64/libmtkcm_ipc_dummy.so
-vendor/overlay/MtkSettingsResOverlay/MtkSettingsResOverlay.apk;PRESIGNED
 
 # Misc
 vendor/app/InProcessTetheringResOverlay/InProcessTetheringResOverlay.apk;PRESIGNED
@@ -1666,11 +1665,6 @@ vendor/lib64/libpkm.so
 vendor/lib64/libprotobuf-cpp-full-21.7.so
 vendor/lib64/libprotobuf-cpp-lite-21.7.so
 vendor/lib64/libsdk_sr.so
-vendor/overlay/FrameworkResOverlay/FrameworkResOverlay.apk;PRESIGNED
-vendor/overlay/FrameworkResOverlayExt/FrameworkResOverlayExt.apk;PRESIGNED
-vendor/overlay/SecureElementResTarget_Vendor.apk;PRESIGNED
-vendor/overlay/SettingsProviderResOverlay/SettingsProviderResOverlay.apk;PRESIGNED
-vendor/overlay/UwbOverlay/UwbOverlay.apk;PRESIGNED
 vendor/res/images/lcd_test_00.png
 vendor/res/images/lcd_test_01.png
 vendor/res/images/lcd_test_02.png
@@ -1730,9 +1724,6 @@ vendor/lib64/motorola.hardware.input@1.1.so
 vendor/lib64/motorola.hardware.rpmb-V1-ndk.so
 vendor/lib64/motorola.hardware.tcmdaidl-V1-ndk.so
 vendor/lib64/vendor.zuialarm.hardware.alarm-V1-ndk.so
-vendor/overlay/MotoFrameworkResOverlayDeviceConfigScout.apk;PRESIGNED
-vendor/overlay/MotoFrameworkResOverlayHWDualSim.apk;PRESIGNED
-vendor/overlay/MotoFrameworkResOverlayVendorCommon.apk;PRESIGNED
 
 # Motorola (scripts)
 vendor/bin/hardware_revisions.sh
@@ -2054,8 +2045,6 @@ vendor/lib64/vendor.mediatek.hardware.mtkradioex.sim-V1-ndk.so
 vendor/lib64/vendor.mediatek.hardware.mtkradioex.smartratswitch-V1-ndk.so
 vendor/lib64/vendor.mediatek.hardware.mtkradioex.voice-V1-ndk.so
 vendor/lib64/vendor.mediatek.hardware.nwk_opt_new-V1-ndk.so
-vendor/overlay/framework-res__auto_generated_rro_vendor.apk;PRESIGNED
-vendor/overlay/SystemUI__auto_generated_rro_vendor.apk;PRESIGNED
 
 # Radio (Configs)
 vendor/etc/md/apncfg/202_01.conf
@@ -3207,7 +3196,6 @@ vendor/lib64/libwpa_client.so
 vendor/lib64/motorola.hardware.sarwifi-V1-ndk.so
 vendor/lib64/vendor.mediatek.hardware.netdagent-V1-ndk.so
 vendor/lib64/vendor.mediatek.hardware.netdagent@1.0.so
-vendor/overlay/WifiResOverlay/WifiResOverlay.apk;PRESIGNED
 
 # WiFi (Firmware)
 vendor/firmware/txpowerctrl.cfg

@@ -19,11 +19,11 @@ Target: LineageOS 24.0, stock firmware **A171VCH.41-15** (`XT2503-2`, RETIN, cid
 - `libshims/aee`: no-op `libaed` for a system_ext NN library whose dependency is absent on stock
 
 ### Blobs
-- `proprietary-files.txt`: **3106 entries** generated from the full stock vendor + MediaTek IMS/VT/NN system_ext parts
+- `proprietary-files.txt`: **3094 entries** generated from the full stock vendor + MediaTek IMS/VT/NN system_ext parts
   (`tools/gen_blobs.py`); ELF dependencies resolved (only `libaed` was missing, now shimmed)
 - `proprietary-firmware.txt`: 18 A/B firmware images, SHA-1 pinned (preloader/efuse deliberately excluded)
 - `extract-files.py` (lineage-24.0 extract-utils) with fixups for renamed libs; a full extraction run against the
-  stock dump succeeded (all pins matched, all fixups applied, 3106 files, generated `Android.bp` deps all resolvable)
+  stock dump succeeded (all pins matched, all fixups applied, 3094 files, generated `Android.bp` deps all resolvable)
 - `tools/extract_stock_prebuilts.sh` regenerates `prebuilts/` from the zip (output identical to manual extraction)
 
 ## Next
