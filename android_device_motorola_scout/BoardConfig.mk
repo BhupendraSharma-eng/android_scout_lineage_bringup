@@ -40,6 +40,8 @@ BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --dtb_offset $(BOARD_DTB_OFFSET)
 BOARD_MKBOOTIMG_INIT_ARGS += --header_version $(BOARD_INIT_BOOT_HEADER_VERSION)
 BOARD_USES_GENERIC_KERNEL_IMAGE := true
+# Stock GKI boot.img: same kernel as prebuilts/kernel, keeps the Google GKI certificate
+BOARD_PREBUILT_BOOTIMAGE := $(DEVICE_PATH)/prebuilts/boot.img
 BOARD_RAMDISK_USE_LZ4 := true
 
 TARGET_NO_KERNEL := false
@@ -114,7 +116,7 @@ TARGET_COPY_OUT_SYSTEM_DLKM := system_dlkm
 TARGET_FS_CONFIG_GEN := $(DEVICE_PATH)/config.fs
 
 # Recovery (lives in vendor_boot, recovery ramdisk fragment like stock)
-BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
+# Recovery resources go into the platform vendor ramdisk fragment (stock layout)
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.mt6878
 TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888

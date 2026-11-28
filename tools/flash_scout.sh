@@ -85,6 +85,14 @@ first)
     run fastboot reboot fastboot; wait_fastboot yes
     # stale COW partitions from the last stock OTA (snapshot-update-status: none) take 2.1 GB
     run fastboot snapshot-update cancel
+    # cancel does not remove the *-cow partitions when the status is already "none"
+    if [ $GO = 1 ]; then
+        for c in $(fb getvar all | sed -nE 's/^\(bootloader\) is-logical:([a-z_]+_b-cow):yes.*/\1/p' | sort -u); do
+            run fastboot delete-logical-partition "$c"
+        done
+    else
+        echo "+ fastboot delete-logical-partition <each *_b-cow>" | tee -a "$LOG"
+    fi
     for n in "${LOGICAL[@]}"; do
         # slot a has no logical partitions yet; fastboot resizes them to the image when flashing
         if [ $GO = 0 ] || [ "$(getvar "is-logical:${n}_a")" != yes ]; then
@@ -96,7 +104,16 @@ first)
     say "phase 2: bootloader -> physical images + stock firmware for slot a"
     run fastboot reboot bootloader; wait_fastboot no
     for n in "${FIRMWARE[@]}"; do run fastboot flash "${n}_a" "$FW/$n.img"; done
-    for n in "${PHYS[@]}"; do run fastboot flash "${n}_a" "$IMG/$n.img"; done
+    # lk "Preflash validation" checks boot/init_boot/vendor_boot against the hash descriptor in
+    # the ACTIVE slot's vbmeta (image_size must fit the upload). Flash our vbmeta first and make
+    # slot a active, so the images are checked against their own descriptors (not stock's).
+    run fastboot flash vbmeta_a "$IMG/vbmeta.img"
+    run fastboot flash vbmeta_system_a "$IMG/vbmeta_system.img"
+    run fastboot --set-active=a
+    for n in "${PHYS[@]}"; do
+        case $n in vbmeta|vbmeta_system) continue ;; esac
+        run fastboot flash "${n}_a" "$IMG/$n.img"
+    done
 
     say "phase 3: activate slot a, wipe data (stock /data cannot be reused), boot"
     run fastboot --set-active=a
