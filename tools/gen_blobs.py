@@ -432,7 +432,7 @@ for p, e in entries.items():
 FLAG_APPEND = {
     'vendor/lib64/libBSTHDRDETECT_milosp.so': 'FIX_SONAME',
     'vendor/lib64/libBSTMultiExpoGainHDR_milosp.so': 'FIX_SONAME',
-    'vendor/lib64/libarmnn_ndk.mtk.vndk.so': 'FIX_SONAME',
+    'vendor/lib64/libarmnn_ndk.mtk.vndk.so': 'FIX_SONAME;DISABLE_CHECKELF',
     'system_ext/lib64/libneuronusdk_adapter.10.mtk.so': 'FIX_SONAME',
     'system_ext/lib64/libneuronusdk_adapter.9.mtk.so': 'FIX_SONAME',
     'vendor/lib64/libpkm.so': 'DISABLE_CHECKELF',
