@@ -46,8 +46,29 @@ lib_fixups: lib_fixups_user_type = {
 # Stock libraries whose names collide with AOSP modules are shipped renamed
 # (see proprietary-files.txt); every user found via ELF NEEDED is patched here.
 blob_fixups: blob_fixups_user_type = {
+    # camera.common V2 is an unfrozen development version in source; V1 is the frozen one (as lyriq)
+    'vendor/lib64/mt6878/libmtkcam_hal_aidl_common.so': blob_fixup()
+        .replace_needed('android.hardware.camera.common-V2-ndk.so', 'android.hardware.camera.common-V1-ndk.so'),
     'vendor/lib64/hw/audio.primary.mediatek.so': blob_fixup()
-        .replace_needed('libalsautils.so', 'libalsautils-stock.so'),
+        .replace_needed('libalsautils.so', 'libalsautils-stock.so')
+        .replace_needed('vendor.mediatek.hardware.bluetooth.audio-V1-ndk.so', 'vendor.mediatek.hardware.bluetooth.audio-V2-ndk.so'),
+    # android.hardware.bluetooth.audio-V3 (source) imports audio.common-V2, while MTK BT audio V1
+    # imports audio.common-V1: move the MTK interface to V2, which also imports audio.common-V2
+    (
+        'vendor/lib64/android.hardware.bluetooth.audio-impl-mediatek.so',
+        'vendor/lib64/libbluetooth_audio_session_aidl_mtk.so',
+        'vendor/lib64/hw/vendor.mediatek.hardware.bluetooth.audio@2.1-impl.so',
+        'vendor/lib64/hw/vendor.mediatek.hardware.bluetooth.audio@2.2-impl.so',
+    ): blob_fixup()
+        .replace_needed('vendor.mediatek.hardware.bluetooth.audio-V1-ndk.so', 'vendor.mediatek.hardware.bluetooth.audio-V2-ndk.so'),
+    # Stock libkeymint (keymint V3) shipped as libkeymint-mtk; source libkeymint is V4
+    'vendor/lib64/libtpa.so': blob_fixup()
+        .replace_needed('libkeymint.so', 'libkeymint-mtk.so'),
+    'vendor/lib64/libkeymint-mtk.so': blob_fixup()
+        .replace_needed('lib_android_keymaster_keymint_utils.so', 'lib_android_keymaster_keymint_utils-mtk.so'),
+    # Stock thermal HAL installed as -stock so it does not override hardware/mediatek's source module
+    'vendor/etc/init/thermal-mediatek.rc': blob_fixup()
+        .regex_replace(r'(/vendor/bin/hw/android\.hardware\.thermal-service\.mediatek)(\s)', r'\1-stock\2'),
     (
         'vendor/lib64/libcodec2_mtk_vdec.so',
         'vendor/lib64/libcodec2_mtk_venc.so',
@@ -59,6 +80,34 @@ blob_fixups: blob_fixups_user_type = {
         .replace_needed('libmnl.so', 'libmnl-mtk.so'),
     'vendor/lib64/hw/android.hardware.soundtrigger3-impl.so': blob_fixup()
         .replace_needed('libaudio_aidl_conversion_common_ndk.so', 'libaudio_aidl_conversion_common_ndk_prebuilt.so'),
+    # AIDL version unification (Soong 'multiple versions of the same aidl_interface'); found with
+    # tools/aidl_unify.py. graphics.common/sensors are types/client-side; allocator V1 users are clients.
+    (
+        'vendor/bin/hw/mt6878/android.hardware.graphics.allocator-V2-service-mediatek.mt6878',
+        'vendor/lib64/egl/mt6878/libGLES_mali.so',
+        'vendor/lib64/hw/mt6878/android.hardware.graphics.allocator-V2-mediatek.so',
+        'vendor/lib64/hw/mt6878/android.hardware.graphics.mapper@4.0-impl-mediatek.so',
+        'vendor/lib64/hw/mt6878/mapper.mediatek.so',
+        'vendor/lib64/libaimemc.so',
+        'vendor/lib64/libcodec2_fsr.so',
+        'vendor/lib64/libcodec2_vpp_AIMEMC_plugin.so',
+        'vendor/lib64/libcodec2_vpp_AISR_plugin.so',
+        'vendor/lib64/vendor.mediatek.hardware.camera.isphal-V1-ndk.so',
+        'vendor/lib64/vendor.mediatek.hardware.pq_aidl-V2-ndk.so',
+        'vendor/lib64/vendor.mediatek.hardware.pq_aidl-V4-ndk.so',
+        'vendor/lib64/vendor.mediatek.hardware.pq_aidl-V7-ndk.so',
+    ): blob_fixup()
+        .replace_needed('android.hardware.graphics.common-V4-ndk.so', 'android.hardware.graphics.common-V7-ndk.so'),
+    (
+        'vendor/lib64/libmtkcam_grallocutils_aidlv1helper.so',
+        'vendor/lib64/mt6878/libmtkcam_grallocutils.so',
+    ): blob_fixup()
+        .replace_needed('android.hardware.graphics.allocator-V1-ndk.so', 'android.hardware.graphics.allocator-V2-ndk.so')
+        .replace_needed('android.hardware.graphics.common-V4-ndk.so', 'android.hardware.graphics.common-V7-ndk.so'),
+    (
+        'vendor/lib64/mt6878/libpqconfig.so',
+    ): blob_fixup()
+        .replace_needed('android.hardware.sensors-V2-ndk.so', 'android.hardware.sensors-V3-ndk.so'),
 }  # fmt: skip
 
 module = ExtractUtilsModule(

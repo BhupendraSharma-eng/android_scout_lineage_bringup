@@ -77,6 +77,12 @@ EXCLUDE_RULES = [
      'AOSP: hostapd / wpa_supplicant'),
     (r'^vendor/etc/wifi/wpa_supplicant\.conf$', 'hardware/mediatek: wpa_supplicant.conf'),
     (r'/(wlan_assistant|conninfra_loader)$', 'hardware/mediatek'),
+    (r'^vendor/bin/chipinfo$|/chipinfo\.rc$', 'hardware/mediatek: chipinfo'),
+    # Same-named source modules whose install partition differs -> Soong rejects the prebuilt
+    # override. lyriq builds all of these from source as well.
+    (r'^vendor/lib64/(android\.hardware\.audio\.common-util|'
+     r'com\.motorola\.hardware\.biometric\.fingerprint-V2-ndk|libmediautils_vendor)\.so$',
+     'built from source (partition conflict with prebuilt; same as lyriq)'),
     (r'^vendor/lib64/libwifi-hal-mt66xx\.so$|^vendor/lib64/libwifi-hal\.so$', 'hardware/mediatek: libwifi-hal-mediatek'),
     (r'/android\.hardware\.drm-service\.clearkey(\.rc|\.xml)?$', 'AOSP: clearkey'),
     (r'/android\.hardware\.cas-service\.example$|/cas-default\.rc$|/android\.hardware\.cas-service\.xml$', 'AOSP: cas example'),
@@ -100,6 +106,110 @@ EXCLUDE_RULES = [
     # Factory / meta boot modes
     (r'^vendor/bin/(factory|meta_tst)$', 'factory/meta mode only'),
 ]
+# Blobs whose module name also exists in source. Soong either rejects the prebuilt override
+# (partition / aidl-version conflicts) or lyriq builds it from source; build these from source too.
+SOURCE_OVERRIDE = {
+    'android.hardware.camera.common-V2-ndk',
+    'android.hardware.security.keymint3-service.strongbox.nxp',
+    'android.hardware.weaver-service.nxp',
+    'android.se.omapi-V1-ndk',
+    'dmabuf_dump',
+    'ese_weaver.nxp',
+    'gpu_counter_producer',
+    'libaudiopreprocessing',
+    'libbluetooth_audio_session',
+    'libbluetooth_audio_session_aidl',
+    'libbundlewrapper',
+    'libcamera2ndk_vendor',
+    'libclearkeycasplugin',
+    'libcodec2_hidl@1.0',
+    'libcodec2_hidl@1.1',
+    'libcodec2_hidl@1.2',
+    'libcodec2_hidl_plugin',
+    'libcodec2_soft_common',
+    'libdownmix',
+    'libdynproc',
+    'libeffectproxy',
+    'libeffects',
+    'libhapticgenerator',
+    'libhwbinder',
+    'libion_mtk',
+    'libjc_keymint3.nxp',
+    'libjc_keymint_transport.nxp',
+    'libkeystore-engine-wifi-hidl',
+    'libkeystore-wifi-hidl',
+    'libladder',
+    'libldnhncr',
+    'libmtkperf_client_vendor',
+    'libperfctl_vendor',
+    'libpowerhalwrap_vendor',
+    'libprotobuf-cpp-full-21.7',
+    'libprotobuf-cpp-lite-21.7',
+    'libreference-ril',
+    'libreverbwrapper',
+    'libril',
+    'librilutils',
+    'libsensorndkbridge',
+    'libtflite',
+    'libtinyalsa',
+    'libvibratorutils',
+    'libvisualizer',
+    'ls_client',
+    'nfc_nci_nxp_snxxx',
+    'se_extn_client',
+    'se_update_agent.nxp',
+    'vendor.mediatek.hardware.audio-V1-ndk',
+    'vendor.mediatek.hardware.bluetooth.audio-V1-ndk',
+    'vendor.mediatek.hardware.bluetooth.audio@2.1',
+    'vendor.mediatek.hardware.bluetooth.audio@2.2',
+    'vendor.mediatek.hardware.lbs@1.0',
+    'vendor.mediatek.hardware.mtkpower-V1-ndk',
+    'vendor.mediatek.hardware.mtkpower@1.0',
+    'vendor.mediatek.hardware.mtkpower@1.1',
+    'vendor.mediatek.hardware.mtkpower@1.2',
+    'vendor.mediatek.hardware.netdagent@1.0',
+    'vendor.nxp.nxpese@1.0',
+    'vendor.nxp.nxpnfc@2.0',
+    'vendor.nxp.nxpnfc_aidl-V1-ndk',
+}
+EXCLUDE_RULES.append((r'^vendor/(lib64|bin)/(.*/)?(' + '|'.join(re.escape(n) for n in sorted(SOURCE_OVERRIDE)) + r')(\.so)?$',
+                      'same-named source module (built from source, as in lyriq)'))
+# Files that source-built modules already install (Kati 'overriding commands' otherwise)
+SOONG_INSTALLED = {
+    'vendor/etc/init/memtrack-mediatek.rc',
+    'vendor/etc/init/nfc-service-nxp.rc',
+    'vendor/etc/init/secure_element-service-nxp.rc',
+    'vendor/etc/init/wlan_assistant.rc',
+    'vendor/etc/permissions/android.hardware.bluetooth.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.bluetooth_le.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.camera.concurrent.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.hardware_keystore.xml',
+    'vendor/etc/permissions/android.hardware.location.gps.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.accelerometer.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.barometer.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.compass.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.gyroscope.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.hifi_sensors.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.light.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.proximity.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.stepcounter.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.sensor.stepdetector.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.telephony.ims.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.usb.accessory.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.vulkan.compute-0.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.vulkan.level-1.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.vulkan.version-1_3.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.wifi.direct.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.wifi.passpoint.prebuilt.xml',
+    'vendor/etc/permissions/android.hardware.wifi.prebuilt.xml',
+    'vendor/etc/permissions/android.software.device_id_attestation.prebuilt.xml',
+    'vendor/etc/permissions/android.software.ipsec_tunnels.prebuilt.xml',
+    'vendor/etc/permissions/android.software.opengles.deqp.level-2023-03-01.prebuilt.xml',
+    'vendor/etc/permissions/android.software.verified_boot.prebuilt.xml',
+    'vendor/etc/permissions/android.software.vulkan.deqp.level-2023-03-01.prebuilt.xml',
+    'vendor/etc/permissions/handheld_core_hardware.prebuilt.xml',
+}
+EXCLUDE_RULES.append((r'^(' + '|'.join(re.escape(x) for x in sorted(SOONG_INSTALLED)) + r')$', 'installed by a source-built module'))
 EXCLUDE_RES = [(re.compile(p), why) for p, why in EXCLUDE_RULES]
 
 
@@ -238,6 +348,11 @@ def classify(path):
 entries = {}          # src -> dict(line, section, reason)
 # Names that collide with AOSP modules: ship stock copies under a new name
 LINE_OVERRIDES = {
+    'vendor/lib64/libkeymint.so': 'vendor/lib64/libkeymint.so:vendor/lib64/libkeymint-mtk.so;FIX_SONAME',
+    'vendor/lib64/lib_android_keymaster_keymint_utils.so':
+        'vendor/lib64/lib_android_keymaster_keymint_utils.so:vendor/lib64/lib_android_keymaster_keymint_utils-mtk.so;FIX_SONAME',
+    'vendor/bin/hw/android.hardware.thermal-service.mediatek':
+        'vendor/bin/hw/android.hardware.thermal-service.mediatek:vendor/bin/hw/android.hardware.thermal-service.mediatek-stock',
     'vendor/lib64/mt6878/libmnl.so': 'vendor/lib64/mt6878/libmnl.so:vendor/lib64/libmnl-mtk.so;FIX_SONAME',
     'vendor/lib64/libaudio_aidl_conversion_common_ndk.so':
         'vendor/lib64/libaudio_aidl_conversion_common_ndk.so:vendor/lib64/libaudio_aidl_conversion_common_ndk_prebuilt.so;FIX_SONAME',
@@ -311,6 +426,14 @@ for p, e in entries.items():
     if e['symlinks'] and 'SYMLINK=' not in e['line'] and p not in LINE_OVERRIDES:
         e['line'] += ';SYMLINK=' + ','.join(sorted(e['symlinks']))
 
+# Data files under */bin/ (camera tuning DBs): extract-utils would turn every bin/ file
+# into a module, and identical basenames collide. Install them with PRODUCT_COPY_FILES.
+for p, e in entries.items():
+    if '/bin/' in p and not p.endswith('.sh') and 'MAKE_COPY_RULE_ONLY' not in e['line']:
+        with open(os.path.join(FS, p), 'rb') as f:
+            if f.read(4) != b'\x7fELF':
+                e['line'] += ';MAKE_COPY_RULE_ONLY'
+
 # --------------------------------------------------------------------------
 # Dependency resolution (ELF NEEDED)
 # --------------------------------------------------------------------------
@@ -322,7 +445,7 @@ for p, e in entries.items():
     m = re.search(r':([^;]+)', e['line'])
     if m:
         provided.add(os.path.basename(m.group(1)))
-SOURCE_BUILT = {'libwifi-hal.so', 'libpowerhalwrap_vendor.so', 'libmtkperf_client_vendor.so', 'libion_mtk.so',
+SOURCE_BUILT = {n + '.so' for n in SOURCE_OVERRIDE} | {'libwifi-hal.so', 'android.hardware.audio.common-util.so', 'com.motorola.hardware.biometric.fingerprint-V2-ndk.so', 'libmediautils_vendor.so', 'libpowerhalwrap_vendor.so', 'libmtkperf_client_vendor.so', 'libion_mtk.so',
                 'libkeystore-engine-wifi-hidl.so', 'libkeystore-wifi-hidl.so', 'libudfpshandler.so'}
 aosp_vendor_libs = set()
 for why, paths in report_excluded.items():
