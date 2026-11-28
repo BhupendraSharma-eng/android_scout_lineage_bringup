@@ -427,6 +427,22 @@ for p, e in entries.items():
     if e['symlinks'] and 'SYMLINK=' not in e['line'] and p not in LINE_OVERRIDES:
         e['line'] += ';SYMLINK=' + ','.join(sorted(e['symlinks']))
 
+# Flags for blobs that fail check_elf_file: SONAME != file name, or symbols the stock
+# process only resolves at runtime (global liblog, system libnativewindow, MTK libpcap)
+FLAG_APPEND = {
+    'vendor/lib64/libBSTHDRDETECT_milosp.so': 'FIX_SONAME',
+    'vendor/lib64/libBSTMultiExpoGainHDR_milosp.so': 'FIX_SONAME',
+    'vendor/lib64/libarmnn_ndk.mtk.vndk.so': 'FIX_SONAME',
+    'system_ext/lib64/libneuronusdk_adapter.10.mtk.so': 'FIX_SONAME',
+    'system_ext/lib64/libneuronusdk_adapter.9.mtk.so': 'FIX_SONAME',
+    'vendor/lib64/libpkm.so': 'DISABLE_CHECKELF',
+    'vendor/lib64/mt6878/lib3a.ae.stat.so': 'DISABLE_CHECKELF',
+    'vendor/lib64/mt6878/libneuralnetworks_sl_driver_mtk_prebuilt.so': 'DISABLE_CHECKELF',
+}
+for p, flag in FLAG_APPEND.items():
+    if p in entries and flag not in entries[p]['line']:
+        entries[p]['line'] += ';' + flag
+
 # Data files under */bin/ (camera tuning DBs): extract-utils would turn every bin/ file
 # into a module, and identical basenames collide. Install them with PRODUCT_COPY_FILES.
 for p, e in entries.items():

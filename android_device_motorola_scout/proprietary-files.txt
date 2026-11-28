@@ -451,9 +451,9 @@ vendor/lib64/libapmonitor_vendor.so
 vendor/lib64/libapu_mdw_batch.so
 vendor/lib64/libarcsoft_portrait_distortion_correction.so
 vendor/lib64/libBSTHDRDETECT.so
-vendor/lib64/libBSTHDRDETECT_milosp.so
+vendor/lib64/libBSTHDRDETECT_milosp.so;FIX_SONAME
 vendor/lib64/libBSTMultiExpoGainHDR.so
-vendor/lib64/libBSTMultiExpoGainHDR_milosp.so
+vendor/lib64/libBSTMultiExpoGainHDR_milosp.so;FIX_SONAME
 vendor/lib64/libcam.hal3a.custom.ae.HDRStateEvaluator.so
 vendor/lib64/libcam.hal3a.custom.ae.HistoryFrameAeMgr.so
 vendor/lib64/libcam.zoomoverridemgr.so
@@ -509,7 +509,7 @@ vendor/lib64/libudf.so
 vendor/lib64/libvidhance.so
 vendor/lib64/libvividhdr.so
 vendor/lib64/mt6878/lib3a.ae.so;SYMLINK=vendor/lib64/lib3a.ae.so
-vendor/lib64/mt6878/lib3a.ae.stat.so;SYMLINK=vendor/lib64/lib3a.ae.stat.so
+vendor/lib64/mt6878/lib3a.ae.stat.so;SYMLINK=vendor/lib64/lib3a.ae.stat.so;DISABLE_CHECKELF
 vendor/lib64/mt6878/lib3a.af.assist.models1d.so;SYMLINK=vendor/lib64/lib3a.af.assist.models1d.so
 vendor/lib64/mt6878/lib3a.af.assist.models2d.so;SYMLINK=vendor/lib64/lib3a.af.assist.models2d.so
 vendor/lib64/mt6878/lib3a.af.assist.so;SYMLINK=vendor/lib64/lib3a.af.assist.so
@@ -1602,7 +1602,7 @@ vendor/lib64/libion_ulit.so
 vendor/lib64/liblog_vendor.so
 vendor/lib64/libnetconfig_vendor.so
 vendor/lib64/liboem_specific.so
-vendor/lib64/libpkm.so
+vendor/lib64/libpkm.so;DISABLE_CHECKELF
 vendor/lib64/libsdk_sr.so
 vendor/res/images/lcd_test_00.png
 vendor/res/images/lcd_test_01.png
@@ -1696,8 +1696,8 @@ system_ext/lib64/libmvpuop30_mtk_nn.mtk.so
 system_ext/lib64/libmvpuop31_mtk_nn.mtk.so
 system_ext/lib64/libneuron_sys_util.mtk.so
 system_ext/lib64/libneuronservice_adapter.mtk.so
-system_ext/lib64/libneuronusdk_adapter.10.mtk.so
-system_ext/lib64/libneuronusdk_adapter.9.mtk.so
+system_ext/lib64/libneuronusdk_adapter.10.mtk.so;FIX_SONAME
+system_ext/lib64/libneuronusdk_adapter.9.mtk.so;FIX_SONAME
 vendor/bin/hw/android.hardware.neuralnetworks-shim-service-mtk
 vendor/bin/hw/android.hardware.neuralnetworks-shim-service-mtk-lazy
 vendor/etc/cellfinder.tflite
@@ -1712,7 +1712,7 @@ vendor/lib64/APUWareUtilsAidlServer.so
 vendor/lib64/libapu_mdw.so
 vendor/lib64/libapusys.so
 vendor/lib64/libarmnn.so
-vendor/lib64/libarmnn_ndk.mtk.vndk.so
+vendor/lib64/libarmnn_ndk.mtk.vndk.so;FIX_SONAME
 vendor/lib64/libcmdl.so
 vendor/lib64/libcmdl_ndk.mtk.vndk.so
 vendor/lib64/libext_tflite_c.so
@@ -1755,7 +1755,7 @@ vendor/lib64/libnir_neon_driver_ndk.mtk.vndk.so;FIX_SONAME
 vendor/lib64/libnpagent.so
 vendor/lib64/libnpagent_server.so
 vendor/lib64/libtflite_mtk.so;MODULE_SUFFIX=_vendor
-vendor/lib64/mt6878/libneuralnetworks_sl_driver_mtk_prebuilt.so;SYMLINK=vendor/lib64/libneuralnetworks_sl_driver_mtk_prebuilt.so
+vendor/lib64/mt6878/libneuralnetworks_sl_driver_mtk_prebuilt.so;SYMLINK=vendor/lib64/libneuralnetworks_sl_driver_mtk_prebuilt.so;DISABLE_CHECKELF
 vendor/lib64/mt6878/libneuron_adapter_mgvi.so;SYMLINK=vendor/lib64/libneuron_adapter_mgvi.so
 vendor/lib64/mt6878/libneuron_runtime.7.so;SYMLINK=vendor/lib64/libneuron_runtime.7.so
 vendor/lib64/mt6878/libneuron_runtime.so;SYMLINK=vendor/lib64/libneuron_runtime.so
