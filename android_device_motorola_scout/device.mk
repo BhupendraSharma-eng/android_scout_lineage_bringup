@@ -93,6 +93,7 @@ PRODUCT_PACKAGES += \
     init.aee.rc \
     init.scout.bootlog.rc \
     zz.scout.nfc_gating.rc \
+    zz.scout.usb_gadget.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
     init.connectivity.rc \
@@ -154,6 +155,10 @@ PRODUCT_PACKAGES += \
     android.hidl.memory@1.0-impl \
     hwservicemanager \
     vndservicemanager
+
+# Permissions (MTK telephony priv-apps in system_ext)
+PRODUCT_PACKAGES += \
+    privapp-permissions-scout-mtk.xml
 
 # Shims
 PRODUCT_PACKAGES += \

@@ -1,0 +1,9 @@
+# Start the (source-built) MediaTek USB gadget HAL at boot. Its own rc only enables it for
+# sys.usb.configfs=2, but the Motorola USB rc uses configfs mode 1, so IUsbGadget/default
+# never registered and system_server/usbd blocked in waitForService (no boot_completed).
+# Stock also runs its gadget HAL unconditionally (class hal) next to the Motorola rc.
+service vendor.usb-gadget-hal /vendor/bin/hw/android.hardware.usb.gadget-service.mediatek
+    override
+    class hal
+    user system
+    group system shell mtp

@@ -12,3 +12,8 @@ service scout_bootlog /system/bin/logcat -b all -v threadtime -f /metadata/scout
     group root log
     seclabel u:r:su:s0
     disabled
+
+# TEMPORARY for bring-up: allow "adb root" (Developer options -> Rooted debugging) from first boot
+on post-fs-data
+    mkdir /data/adbroot 0700 root root
+    write /data/adbroot/enabled 1
