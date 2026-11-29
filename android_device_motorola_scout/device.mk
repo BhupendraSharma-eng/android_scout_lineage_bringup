@@ -188,7 +188,9 @@ PRODUCT_PACKAGES += \
 
 # Overlays (device framework defaults: navigation bar, 120 Hz peak refresh)
 PRODUCT_PACKAGES += \
-    FrameworksResScoutDefaults
+    FrameworksResScoutDefaults \
+    SettingsResScout \
+    SystemUIResScout
 
 # Permissions (MTK telephony priv-apps in system_ext)
 PRODUCT_PACKAGES += \

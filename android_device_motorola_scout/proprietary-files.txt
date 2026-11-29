@@ -3086,7 +3086,7 @@ vendor/bin/netdagent
 vendor/bin/netdc
 vendor/bin/wifi_dump
 vendor/bin/wifitest
-vendor/etc/init/android.hardware.wifi-service-lazy.rc
+vendor/etc/init/android.hardware.wifi-service-lazy.rc:vendor/etc/init/android.hardware.wifi-service-stock.rc
 vendor/etc/init/init.wlan_drv.rc
 vendor/etc/init/netdagent.rc
 vendor/etc/init/sarwifi-default.rc

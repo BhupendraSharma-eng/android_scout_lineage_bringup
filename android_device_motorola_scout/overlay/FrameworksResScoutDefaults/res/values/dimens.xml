@@ -5,4 +5,8 @@
 -->
 <resources>
     <item name="config_wallpaperMaxScale" type="dimen" format="float">1.0</item>
+    <!-- stock (MotoFrameworkResOverlayDeviceConfigScout): physical corner radius of the panel -->
+    <dimen name="rounded_corner_radius">105px</dimen>
+    <dimen name="rounded_corner_radius_top">105px</dimen>
+    <dimen name="rounded_corner_radius_bottom">105px</dimen>
 </resources>

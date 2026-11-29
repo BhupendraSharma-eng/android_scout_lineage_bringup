@@ -447,7 +447,7 @@ FLAG_APPEND = {
 FORCE_LINES = {
     # Wi-Fi: stock lazy HAL (the AOSP V4 HAL could not create the STA iface)
     'vendor/bin/hw/android.hardware.wifi-service-lazy': 'vendor/bin/hw/android.hardware.wifi-service-lazy:vendor/bin/hw/android.hardware.wifi-service-stock',
-    'vendor/etc/init/android.hardware.wifi-service-lazy.rc': 'vendor/etc/init/android.hardware.wifi-service-lazy.rc',
+    'vendor/etc/init/android.hardware.wifi-service-lazy.rc': 'vendor/etc/init/android.hardware.wifi-service-lazy.rc:vendor/etc/init/android.hardware.wifi-service-stock.rc',
     'vendor/etc/vintf/manifest/android.hardware.wifi-service.xml': 'vendor/etc/vintf/manifest/android.hardware.wifi-service.xml:vendor/etc/vintf/manifest/android.hardware.wifi-service-stock.xml',
     'vendor/lib64/libwifi-hal.so': 'vendor/lib64/libwifi-hal.so:vendor/lib64/libwifi-hal-stock.so;FIX_SONAME',
     # MediaTek IMS needs Motorola's telephony extensions (uses-library moto-telephony)

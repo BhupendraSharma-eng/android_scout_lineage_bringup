@@ -34,3 +34,19 @@ ro.control_privapp_permissions=log
 # Default preferred network: NR/LTE/GSM/WCDMA (33) on both slots; AOSP falls back to
 # WCDMA-preferred without it, which excludes LTE and leaves LTE-only carriers (Jio) unregistered
 ro.telephony.default_network=33,33
+
+# Bluetooth profiles (stock sets these in its system build.prop, which LineageOS replaces;
+# without them the stack started no A2DP/HFP/AVRCP/GATT... and nothing could connect)
+bluetooth.profile.a2dp.source.enabled=true
+bluetooth.profile.asha.central.enabled=true
+bluetooth.profile.avrcp.target.enabled=true
+bluetooth.profile.bas.client.enabled=true
+bluetooth.profile.gatt.enabled=true
+bluetooth.profile.hfp.ag.enabled=true
+bluetooth.profile.hid.host.enabled=true
+bluetooth.profile.map.server.enabled=true
+bluetooth.profile.opp.enabled=true
+bluetooth.profile.pan.nap.enabled=true
+bluetooth.profile.pan.panu.enabled=true
+bluetooth.profile.pbap.server.enabled=true
+bluetooth.profile.bap.broadcast.source.enabled=false

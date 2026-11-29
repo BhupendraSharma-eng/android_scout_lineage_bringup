@@ -54,7 +54,7 @@ blob_fixups: blob_fixups_user_type = {
     # stock Wi-Fi HAL, renamed: the AOSP source tree has a module named android.hardware.wifi-service-lazy
     'vendor/bin/hw/android.hardware.wifi-service-stock': blob_fixup()
         .replace_needed('libwifi-hal.so', 'libwifi-hal-stock.so'),
-    'vendor/etc/init/android.hardware.wifi-service-lazy.rc': blob_fixup()
+    'vendor/etc/init/android.hardware.wifi-service-stock.rc': blob_fixup()
         .regex_replace(r'/vendor/bin/hw/android\.hardware\.wifi-service-lazy', '/vendor/bin/hw/android.hardware.wifi-service-stock'),
     'vendor/lib64/hw/audio.primary.mediatek.so': blob_fixup()
         .replace_needed('libalsautils.so', 'libalsautils-stock.so')
