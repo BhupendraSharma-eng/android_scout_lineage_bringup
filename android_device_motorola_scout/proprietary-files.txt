@@ -24,6 +24,7 @@ vendor/etc/media_codecs_dolby_audio.xml
 vendor/etc/media_codecs_google_audio.xml
 vendor/etc/vintf/manifest/dms-service.xml
 vendor/firmware/aw882xx_acf.bin
+vendor/lib64/android.hardware.audio@7.1-util.so:vendor/lib64/android.hardware.audio@7.1-util-stock.so;FIX_SONAME
 vendor/lib64/hw/anc.hal.so
 vendor/lib64/hw/android.hardware.audio@7.0-impl-mediatek.so
 vendor/lib64/hw/android.hardware.audio@7.1-impl-mediatek.so

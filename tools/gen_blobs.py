@@ -441,6 +441,15 @@ FLAG_APPEND = {
     'vendor/lib64/mt6878/lib3a.ae.stat.so': 'DISABLE_CHECKELF',
     'vendor/lib64/mt6878/libneuralnetworks_sl_driver_mtk_prebuilt.so': 'DISABLE_CHECKELF',
 }
+# Stock helpers kept beside their source-built counterparts under a renamed SONAME
+# (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
+# indexes the converter's output with the old stride -> bad_alloc crash loop)
+FORCE_LINES = {
+    'vendor/lib64/android.hardware.audio@7.1-util.so':
+        'vendor/lib64/android.hardware.audio@7.1-util.so:vendor/lib64/android.hardware.audio@7.1-util-stock.so;FIX_SONAME',
+}
+for p, line in FORCE_LINES.items():
+    entries[p] = {'line': line, 'section': classify(p), 'symlinks': []}
 for p, flag in FLAG_APPEND.items():
     if p in entries and flag not in entries[p]['line']:
         entries[p]['line'] += ';' + flag
