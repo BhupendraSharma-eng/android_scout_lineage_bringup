@@ -346,6 +346,7 @@ def classify(path):
 # --------------------------------------------------------------------------
 entries = {}          # src -> dict(line, section, reason)
 # Names that collide with AOSP modules: ship stock copies under a new name
+PLATFORM_SIGNED_APKS = {'ImsService.apk', 'MtkGbaService.apk', 'MtkTelephonyAssist.apk'}
 LINE_OVERRIDES = {
     'vendor/lib64/libkeymint.so': 'vendor/lib64/libkeymint.so:vendor/lib64/libkeymint-mtk.so;FIX_SONAME',
     'vendor/lib64/lib_android_keymaster_keymint_utils.so':
@@ -375,7 +376,8 @@ def add(path, reason=None):
         report_iface_dropped.append(path)
         return
     line = LINE_OVERRIDES.get(path) or (lyriq[path][0] if path in lyriq else path)
-    if base.endswith('.apk') and 'PRESIGNED' not in line:
+    # apps sharing android.uid.phone/system must be re-signed with the platform key
+    if base.endswith('.apk') and 'PRESIGNED' not in line and base not in PLATFORM_SIGNED_APKS:
         line += ';PRESIGNED'
     entries[path] = {'line': line, 'section': classify(path), 'symlinks': []}
 

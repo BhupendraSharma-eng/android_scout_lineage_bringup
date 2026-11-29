@@ -67,7 +67,7 @@ verify_fw_md5() {  # stock firmware images must match servicefile.xml MD5s
 }
 
 to_bootloader() {
-    if adb devices 2>/dev/null | grep -qw device; then run adb reboot bootloader
+    if adb devices 2>/dev/null | grep -qwE "device|recovery"; then run adb reboot bootloader
     elif [ $GO = 1 ] && [ "$(getvar is-userspace)" = yes ]; then run fastboot reboot bootloader; fi
     wait_fastboot no
 }
@@ -131,7 +131,11 @@ update)
     need_fbd=0; for n in "${LIST[@]}"; do case " ${LOGICAL[*]} " in *" $n "*) need_fbd=1 ;; esac; done
     to_bootloader; check_device
     [ $GO = 0 ] || [ "$(getvar current-slot)" = a ] || die "update mode expects Lineage active on slot a"
-    for n in "${LIST[@]}"; do
+    # vbmeta first: lk preflash-validates boot images against the active slot's vbmeta
+    ORDER=()
+    for n in vbmeta vbmeta_system; do case " ${LIST[*]} " in *" $n "*) ORDER+=("$n") ;; esac; done
+    for n in "${LIST[@]}"; do case $n in vbmeta|vbmeta_system) ;; *) ORDER+=("$n") ;; esac; done
+    for n in "${ORDER[@]}"; do
         case " ${LOGICAL[*]} " in *" $n "*) continue ;; esac
         run fastboot flash "${n}_a" "$IMG/$n.img"
     done

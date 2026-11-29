@@ -116,7 +116,7 @@ TARGET_COPY_OUT_SYSTEM_DLKM := system_dlkm
 TARGET_FS_CONFIG_GEN := $(DEVICE_PATH)/config.fs
 
 # Recovery (lives in vendor_boot, recovery ramdisk fragment like stock)
-# Recovery resources go into the platform vendor ramdisk fragment (stock layout)
+BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.mt6878
 TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888

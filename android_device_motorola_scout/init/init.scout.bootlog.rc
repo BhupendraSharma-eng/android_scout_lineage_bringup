@@ -1,0 +1,14 @@
+# TEMPORARY for bring-up: persist logcat (all buffers incl. kernel) of every boot to
+# /metadata/scoutlog so hangs before adb can be diagnosed from recovery. Remove for release.
+on early-init
+    mkdir /metadata/scoutlog 0770 root log
+    exec - root root -- /system/bin/sh -c "rm -f /metadata/scoutlog/prev.txt /metadata/scoutlog/prev.txt.1; mv /metadata/scoutlog/boot.txt /metadata/scoutlog/prev.txt; mv /metadata/scoutlog/boot.txt.1 /metadata/scoutlog/prev.txt.1; true"
+
+on init
+    start scout_bootlog
+
+service scout_bootlog /system/bin/logcat -b all -v threadtime -f /metadata/scoutlog/boot.txt -r 4096 -n 1
+    user root
+    group root log
+    seclabel u:r:su:s0
+    disabled

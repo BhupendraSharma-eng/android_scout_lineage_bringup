@@ -91,6 +91,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     fstab.mt6878 \
     init.aee.rc \
+    init.scout.bootlog.rc \
+    zz.scout.nfc_gating.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
     init.connectivity.rc \
@@ -145,9 +147,18 @@ ENABLE_VENDOR_RIL_SERVICE := true
 PRODUCT_PACKAGES += \
     android.hardware.sensors-service.multihal
 
+# HIDL: AOSP only adds hwservicemanager for shipping API <= 34 (we ship 35), but the
+# stock vendor has HIDL HALs and init.mt6878.rc waits for hwservicemanager.ready on late-fs
+PRODUCT_PACKAGES += \
+    android.hidl.allocator@1.0-service \
+    android.hidl.memory@1.0-impl \
+    hwservicemanager \
+    vndservicemanager
+
 # Shims
 PRODUCT_PACKAGES += \
     libaed \
+    libtinyxml2-v34 \
     libui_shim
 
 # Soong namespaces
