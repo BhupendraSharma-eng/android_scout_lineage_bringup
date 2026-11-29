@@ -1,0 +1,99 @@
+From 5f21e69c3628e19d866c3d549e3a530252c8a3d5 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 11:57:31 +0000
+Subject: [PATCH] AudioFlinger: rearm Scout A2DP mixer after spatializer
+ teardown
+
+Restore the regular Bluetooth stream after the vendor spatializer stream disables their shared A2DP session. Preserve global A2DP suspend requests.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Id3d7b2f34a44352008dbaee50a4058afd46a126f
+---
+ services/audioflinger/AudioFlinger.cpp | 37 ++++++++++++++++++++++++++
+ services/audioflinger/AudioFlinger.h   |  1 +
+ 2 files changed, 38 insertions(+)
+
+diff --git a/services/audioflinger/AudioFlinger.cpp b/services/audioflinger/AudioFlinger.cpp
+index 9489391..8bf8d13 100644
+--- a/services/audioflinger/AudioFlinger.cpp
++++ b/services/audioflinger/AudioFlinger.cpp
+@@ -1879,6 +1879,9 @@ status_t AudioFlinger::setParameters(audio_io_handle_t ioHandle, const String8&
+         // disable AEC and NS if the device is a BT SCO headset supporting those pre processings
+         AudioParameter param = AudioParameter(filteredKeyValuePairs);
+         String8 value;
++        if (param.get(String8("A2dpSuspended"), value) == NO_ERROR) {
++            mA2dpSuspended = value == "true";
++        }
+         if (param.get(String8(AudioParameter::keyBtNrec), value) == NO_ERROR) {
+             bool btNrecIsOff = (value == AudioParameter::valueOff);
+             if (mBtNrecIsOff.exchange(btNrecIsOff) != btNrecIsOff) {
+@@ -3252,6 +3255,7 @@ status_t AudioFlinger::closeOutput_nonvirtual(audio_io_handle_t output)
+     // it is not destroyed while exit() is executed
+     sp<IAfPlaybackThread> playbackThread;
+     sp<IAfMmapThread> mmapThread;
++    AudioHwDevice* bluetoothHandoffDevice = nullptr;
+     {
+         audio_utils::lock_guard _l(mutex());
+         playbackThread = checkPlaybackThread_l(output);
+@@ -3271,6 +3275,14 @@ status_t AudioFlinger::closeOutput_nonvirtual(audio_io_handle_t output)
+ 
+ 
+             mPlaybackThreads.erase(output);
++            if (playbackThread->type() == IAfThreadBase::SPATIALIZER
++                    && property_get_bool("ro.vendor.audio.scout_a2dp_spatializer_handoff", false)) {
++                const auto* stream = playbackThread->getOutput();
++                if (stream != nullptr && std::string_view(stream->audioHwDev->moduleName())
++                        == AUDIO_HARDWARE_MODULE_ID_BLUETOOTH) {
++                    bluetoothHandoffDevice = stream->audioHwDev;
++                }
++            }
+             // Save AUDIO_SESSION_OUTPUT_MIX effect to orphan chains
+             // Output Mix Effect session is used to manage Music Effect by AudioPolicy Manager.
+             // It exists across all playback threads.
+@@ -3328,6 +3340,31 @@ status_t AudioFlinger::closeOutput_nonvirtual(audio_io_handle_t output)
+         if (!playbackThread->isDuplicating()) {
+             closeOutputFinish(playbackThread);
+         }
++        if (bluetoothHandoffDevice != nullptr) {
++            audio_utils::lock_guard _l(mutex());
++            if (!mA2dpSuspended) {
++                for (const auto& [_, thread] : mPlaybackThreads) {
++                    if (thread->type() != IAfThreadBase::MIXER) continue;
++                    sp<StreamOutHalInterface> fallbackStream;
++                    {
++                        audio_utils::lock_guard lock(thread->mutex());
++                        const auto* stream = thread->getOutput_l();
++                        const auto& devices = thread->outDeviceTypeAddrs();
++                        if (stream != nullptr && stream->audioHwDev == bluetoothHandoffDevice
++                                && devices.size() == 1
++                                && audio_is_a2dp_out_device(devices.front().mType)) {
++                            fallbackStream = stream->stream;
++                        }
++                    }
++                    if (fallbackStream == nullptr) continue;
++                    // Closing the spatializer stream disables the shared vendor A2DP
++                    // session. Re-arm the remaining mixer unless A2DP was suspended.
++                    const status_t status = fallbackStream->setParameters(
++                            String8("A2dpSuspended=false"));
++                    ALOGI("%s: Scout A2DP handoff reset returned %d", __func__, status);
++                }
++            }
++        }
+     } else if (mmapThread != 0) {
+         ALOGD("mmapThread exit()");
+         mmapThread->exit();
+diff --git a/services/audioflinger/AudioFlinger.h b/services/audioflinger/AudioFlinger.h
+index 50c11e8..50a7194 100644
+--- a/services/audioflinger/AudioFlinger.h
++++ b/services/audioflinger/AudioFlinger.h
+@@ -732,6 +732,7 @@ private:
+     std::atomic<uint_fast32_t> mNextUniqueIds[AUDIO_UNIQUE_ID_USE_MAX];  // ctor init
+ 
+     std::atomic<audio_mode_t> mMode = AUDIO_MODE_INVALID;
++    bool mA2dpSuspended GUARDED_BY(mutex()) = false;
+     std::atomic<bool> mBtNrecIsOff = false;
+ 
+     std::vector<AudioSessionRef*> mAudioSessionRefs GUARDED_BY(mutex());
+-- 
+2.43.0
+

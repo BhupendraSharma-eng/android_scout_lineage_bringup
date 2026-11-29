@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Based on the MindTheGapps cinnamonbun wizard flow with OPA omitted. -->
+<WizardScript
+    wizard:version="2"
+    xmlns="http://schemas.android.com/apk/res/com.google.android.wizardscript"
+    xmlns:wizard="http://schemas.android.com/apk/res/com.google.android.setupwizard">
+    <WizardAction
+        id="biometric"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.BIOMETRIC;end">
+        <result
+            wizard:action="google_services"
+            wizard:name="skip"
+            wizard:resultCode="1" />
+    </WizardAction>
+    <WizardAction
+        id="lock_screen"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.LOCK_SCREEN;end" />
+    <WizardAction
+        id="google_services"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.GOOGLE_SERVICES;end">
+        <result
+            wizard:action="rollback_auth_early_update"
+            wizard:name="unintentional_cancel"
+            wizard:resultCode="102" />
+        <result
+            wizard:action="search_selector" />
+    </WizardAction>
+    <WizardAction
+        id="rollback_auth_early_update"
+        wizard:script="android.resource://com.google.android.setupwizard/xml/wizard_script_rollback_auth_early_update_flow">
+        <result
+            wizard:action="google_services" />
+    </WizardAction>
+    <WizardAction
+        id="search_selector"
+        wizard:node="contract:com.google.android.libraries.onboarding.contracts.setupwizard.searchselector.DseFlowControlContract"
+        wizard:uri="intent:#Intent;package=com.google.android.apps.setupwizard.searchselector;action=com.google.android.setupwizard.SELECT_SEARCH_ENGINE;end" />
+    <WizardAction
+        id="best_of_google_ai"
+        wizard:node="contract:com.google.android.libraries.onboarding.contracts.setupwizard.user.BestOfGoogleAiWrapperContract"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.BEST_OF_GOOGLE_AI;end">
+        <result
+            wizard:action="suggested_actions"
+            wizard:name="best_of_google_ai_disabled"
+            wizard:resultCode="1" />
+        <result
+            wizard:action="suggested_actions" />
+    </WizardAction>
+    <WizardAction
+        id="suggested_actions"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.SUGGESTED_ACTIONS;end" />
+    <WizardAction
+        id="final_hold"
+        wizard:ifFlow="UserAccountFlow"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.FINAL_HOLD;end" />
+    <WizardAction
+        id="load_launcher_layout"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.LOAD_LAUNCHER_LAYOUT;end" />
+</WizardScript>

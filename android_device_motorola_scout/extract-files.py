@@ -45,6 +45,9 @@ lib_fixups: lib_fixups_user_type = {
 # Stock libraries whose names collide with AOSP modules are shipped renamed
 # (see proprietary-files.txt); every user found via ELF NEEDED is patched here.
 blob_fixups: blob_fixups_user_type = {
+    # Use stock fingerprint vendor markers as read-only probe hints.
+    'vendor/bin/init.oem.fingerprint2.sh': blob_fixup()
+        .patch_file('patches/fingerprint-persist-read-only.patch'),
     'vendor/etc/audio_effects.xml': blob_fixup()
         .patch_file('patches/dolby-headtracking/audio_effects.xml.patch'),
     'vendor/etc/bluetooth_audio_policy_configuration.xml': blob_fixup()

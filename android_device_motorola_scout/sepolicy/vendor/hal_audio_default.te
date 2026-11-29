@@ -5,4 +5,3 @@ allow hal_audio_default persist_data_file:dir search;
 allow hal_audio_default persist_smartpacali_data_file:dir search;
 allow hal_audio_default persist_smartpacali_data_file:file { getattr open read };
 allow hal_audio_default sysfs_aw_cali_re:file { open write };
-

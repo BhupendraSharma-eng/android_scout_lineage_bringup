@@ -74,5 +74,6 @@ ro.vendor.fingerprint.legacy_pointer_events=true
 
 # Dolby DAP head tracking on the software A2DP output
 ro.vendor.audio.dolby_dap_headtracking=true
+ro.vendor.audio.scout_a2dp_spatializer_handoff=true
 ro.audio.spatializer_enabled=true
 ro.audio.stereo_spatialization_enabled=true

@@ -54,7 +54,7 @@ allow capsense_reset sysfs_capsense:dir search;
 allow capsense_reset sysfs_capsense:file { open write };
 allow capsense_reset input_device:dir r_dir_perms;
 allow capsense_reset input_device:chr_file { open read ioctl };
-allowxperm capsense_reset input_device:chr_file ioctl 0x4506;
+allowxperm capsense_reset input_device:chr_file ioctl { 0x4506 0x4525 };
 
 # Use the existing platform wakeup label for this additional stable parent.
 allow hal_sensors_default sysfs:dir { open read };

@@ -1,1 +1,4 @@
 ro.audio.useNewDeviceInventory u:object_r:exported_default_prop:s0 exact bool
+
+# Battery first-use date (stock: system_ext public moto_battinfo_prop)
+ro.sys.battery.FirstUsageDate u:object_r:moto_battinfo_prop:s0 exact string

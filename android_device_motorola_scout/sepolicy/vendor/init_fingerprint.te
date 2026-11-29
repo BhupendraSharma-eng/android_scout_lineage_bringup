@@ -10,5 +10,17 @@ get_prop(init_fingerprint, vendor_mot_init_prop)
 allow init_fingerprint proc_hwconf:dir r_dir_perms;
 allow init_fingerprint proc_hwconf:file rw_file_perms;
 allow init_fingerprint { mnt_vendor_file persist_data_file }:dir search;
-allow init_fingerprint persist_fps_file:dir rw_dir_perms;
-allow init_fingerprint persist_fps_file:file create_file_perms;
+allow init_fingerprint persist_fps_file:dir search;
+allow init_fingerprint persist_fps_file:file r_file_perms;
+
+# Stock: the script loads/unloads the Goodix (or JV) kernel module and starts/stops the
+# matching HAL service, then reports the result in a vendor property.
+allow init_fingerprint self:capability sys_module;
+allow init_fingerprint vendor_file:system module_load;
+set_prop(init_fingerprint, ctl_start_prop)
+set_prop(init_fingerprint, ctl_stop_prop)
+allow init_fingerprint kmsg_device:chr_file { open write };
+
+# SystemServer opts in to the legacy Goodix pointer callbacks.
+vendor_public_prop(vendor_scout_fingerprint_legacy_pointer_prop)
+get_prop(system_server, vendor_scout_fingerprint_legacy_pointer_prop)

@@ -44,6 +44,7 @@ PRODUCT_PACKAGES += \
     GmsOverlay \
     GmsSettingsOverlay \
     GmsSettingsProviderOverlay \
-    GmsSetupWizardOverlay
+    GmsSetupWizardOverlay \
+    ScoutGoogleSetupWizardOverlay
 
 endif

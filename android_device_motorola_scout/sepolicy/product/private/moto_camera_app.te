@@ -7,3 +7,16 @@ bluetooth_domain(moto_camera_app)
 
 # AIDL servicemanager access comes from the base appdomain policy.
 hwbinder_use(moto_camera_app)
+
+# Framework and media services a privileged camera app looks up (as AOSP priv_app does)
+allow moto_camera_app {
+    app_api_service
+    system_api_service
+    audioserver_service
+    cameraserver_service
+    drmserver_service
+    mediaextractor_service
+    mediametrics_service
+    mediaserver_service
+    radio_service
+}:service_manager find;

@@ -98,6 +98,9 @@ $(call soong_config_set,lineage_health,charging_control_limit_start_path,/sys/mo
 $(call soong_config_set,lineage_health,charging_control_limit_stop_path,/sys/module/qpnp_adaptive_charge/parameters/upper_limit)
 
 # Init
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/configs/compat_framework_overrides.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/appcompat/compat_framework_overrides.xml
+
 PRODUCT_PACKAGES += \
     fstab.mt6878 \
     init.aee.rc \

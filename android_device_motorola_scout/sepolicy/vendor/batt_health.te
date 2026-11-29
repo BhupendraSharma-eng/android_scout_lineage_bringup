@@ -9,3 +9,5 @@ type vendor_persist_batt_health_file, file_type;
 allow batt_health { mnt_vendor_file persist_data_file }:dir search;
 allow batt_health vendor_persist_batt_health_file:dir search;
 allow batt_health vendor_persist_batt_health_file:file { getattr open read };
+
+get_prop(batt_health, moto_battinfo_prop)

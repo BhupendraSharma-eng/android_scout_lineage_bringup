@@ -168,7 +168,6 @@ prebuilt_etc {
     name: "zz.scout.ims_compat.rc",
     src: "zz.scout.ims_compat.rc",
     relative_install_path: "init",
-    vendor: true,
 }
 
 // TEMPORARY hotfix (see the file header)

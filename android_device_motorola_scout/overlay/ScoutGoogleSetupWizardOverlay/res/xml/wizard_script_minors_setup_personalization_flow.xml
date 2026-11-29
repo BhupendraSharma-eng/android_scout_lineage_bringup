@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Based on the MindTheGapps cinnamonbun wizard flow with OPA omitted. -->
+<WizardScript
+    wizard:version="2"
+    xmlns="http://schemas.android.com/apk/res/com.google.android.wizardscript"
+    xmlns:wizard="http://schemas.android.com/apk/res/com.google.android.setupwizard">
+    <WizardAction
+        id="best_of_google_ai"
+        wizard:node="contract:com.google.android.libraries.onboarding.contracts.setupwizard.user.BestOfGoogleAiWrapperContract"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.BEST_OF_GOOGLE_AI;end">
+        <result
+            wizard:action="quick_share"
+            wizard:name="best_of_google_ai_disabled"
+            wizard:resultCode="1" />
+        <result
+            wizard:action="quick_share" />
+    </WizardAction>
+    <WizardAction
+        id="quick_share"
+        wizard:uri="intent:#Intent;package=com.google.android.setupwizard;action=com.google.android.setupwizard.QUICK_SHARE;end" />
+</WizardScript>
