@@ -36,3 +36,10 @@
 /mnt/vendor/persist/fps(/.*)? u:object_r:persist_fps_file:s0
 /data/vendor/hardware_status(/.*)? u:object_r:hwstatus_data_file:s0
 /vendor/bin/hardware_status\.sh u:object_r:hardware_status_exec:s0
+
+# Stock Wi-Fi lazy HAL, installed under a -stock name (the AOSP module owns the original name)
+/vendor/bin/hw/android\.hardware\.wifi-service-stock u:object_r:hal_wifi_default_exec:s0
+# TSA HDCP HAL (stock policy, vendor binder)
+/vendor/bin/hw/tsa_hdcp_service-service u:object_r:tsa_hal_hdcp_exec:s0
+# Battery health first-use date kept on persist
+/mnt/vendor/persist/batt_health(/.*)? u:object_r:vendor_persist_batt_health_file:s0

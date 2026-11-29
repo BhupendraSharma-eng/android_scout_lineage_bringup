@@ -6,6 +6,8 @@ genfscon sysfs /devices/platform/soc/11e00000.i2c/i2c-3/3-006b/power_supply/cp-m
 genfscon sysfs /devices/platform/soc/11e01000.i2c/i2c-6/6-0035/cali_re u:object_r:sysfs_aw_cali_re:s0
 genfscon sysfs /devices/platform/soc/11d72000.i2c/i2c-12/12-005a/leds/vibrator u:object_r:sysfs_vibrator:s0
 genfscon sysfs /devices/virtual/touchscreen u:object_r:sysfs_touchclass:s0
+genfscon sysfs /devices/virtual/touchscreen/primary/gesture u:object_r:sysfs_scout_touch_gesture:s0
 genfscon sysfs /devices/platform/soc/14000000.dispsys-config/drm/card0/card0-DSI-1/panelDC u:object_r:vendor_sysfs_graphics:s0
 genfscon proc /tiktap_buf u:object_r:proc_tiktap_buf:s0
 genfscon sysfs /module/qpnp_adaptive_charge/parameters u:object_r:sysfs_charging_control:s0
+genfscon sysfs /devices/platform/soc/11e00000.i2c/i2c-3/3-006c/power_supply/cp-slave/type u:object_r:sysfs_batteryinfo:s0

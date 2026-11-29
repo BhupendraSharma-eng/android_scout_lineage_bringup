@@ -1,0 +1,20 @@
+# TSA HDCP HAL, mirrored from the stock scout policy
+hal_attribute(tsa_hdcp)
+
+type tsa_hal_hdcp, domain;
+type tsa_hal_hdcp_exec, exec_type, vendor_file_type, file_type;
+type tsa_hal_hdcp_service, vndservice_manager_type;
+
+init_daemon_domain(tsa_hal_hdcp)
+hal_server_domain(tsa_hal_hdcp, hal_tsa_hdcp)
+vndbinder_use(tsa_hal_hdcp)
+add_service(tsa_hal_hdcp, tsa_hal_hdcp_service)
+
+allow tsa_hal_hdcp mnt_vendor_file:dir { getattr search };
+allow tsa_hal_hdcp persist_data_file:dir search;
+allow tsa_hal_hdcp persist_data_file:file rw_file_perms;
+allow tsa_hal_hdcp mtk_hal_c2:fd use;
+allow tsa_hal_hdcp mobicore_user_device:chr_file rw_file_perms;
+allow tsa_hal_hdcp mobicore_vendor_file:file lock;
+
+# Stock also let mediaserver find this vndservice; that is a Treble neverallow for coredomain.

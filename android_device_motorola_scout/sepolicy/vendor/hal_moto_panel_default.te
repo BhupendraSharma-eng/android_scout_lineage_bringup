@@ -13,3 +13,7 @@ hal_attribute_service(hal_moto_panel, hal_moto_panel_aidl_service)
 hal_client_domain(platform_app, hal_moto_panel)
 allow hal_moto_panel_client hal_moto_panel_aidl_service:service_manager find;
 binder_call(hal_moto_panel_client, hal_moto_panel_server)
+
+# FOD/HBM panel mode switch goes through a DRM ioctl
+allow hal_moto_panel_default dri_device:chr_file rw_file_perms;
+allowxperm hal_moto_panel_default dri_device:chr_file ioctl 0x649f;

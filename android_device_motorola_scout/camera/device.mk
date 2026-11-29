@@ -7,11 +7,7 @@ PRODUCT_PACKAGES += \
     MotoSignatureApp \
     com.motorola.motosignature \
     libenginepostproc.moto \
-    libmtkperf_client.mtk \
-    vendor.mediatek.hardware.mtkpower-V2-ndk_camera_system_ext \
-    vendor.mediatek.hardware.mtkpower@1.0_camera_system_ext \
-    vendor.mediatek.hardware.mtkpower@1.1_camera_system_ext \
-    vendor.mediatek.hardware.mtkpower@1.2_camera_system_ext
+    libmtkperf_client.mtk
 
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/camera/permissions/com.motorola.motosignature.xml:$(TARGET_COPY_OUT_SYSTEM)/etc/permissions/com.motorola.motosignature.xml \

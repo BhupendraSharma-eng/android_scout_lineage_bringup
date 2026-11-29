@@ -32,6 +32,7 @@ vendor/lib64/hw/android.hardware.soundtrigger3-impl.so
 vendor/lib64/hw/audio.bluetooth.default.so:vendor/lib64/hw/audio.bluetooth.mt6878.so;MAKE_COPY_RULE_ONLY
 vendor/lib64/libmtkperf_client_vendor.so
 vendor/lib64/libperfctl_vendor.so
+vendor/lib64/libpowerhalwrap_vendor.so
 vendor/lib64/hw/audio.primary.mediatek.so;SYMLINK=vendor/lib64/hw/audio.primary.mt6878.so
 vendor/lib64/hw/audio.r_submix.mediatek.so;SYMLINK=vendor/lib64/hw/audio.r_submix.mt6878.so
 vendor/lib64/hw/sound_trigger.primary.default.so
@@ -3135,7 +3136,3 @@ system/app/MotoSignatureApp/MotoSignatureApp.apk;PRESIGNED
 system/framework/com.motorola.motosignature.jar
 system_ext/lib64/libenginepostproc.moto.so
 system_ext/lib64/libmtkperf_client.mtk.so
-system_ext/lib64/vendor.mediatek.hardware.mtkpower-V2-ndk.so;MODULE_SUFFIX=_camera_system_ext
-system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.0.so;MODULE_SUFFIX=_camera_system_ext
-system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.1.so;MODULE_SUFFIX=_camera_system_ext
-system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.2.so;MODULE_SUFFIX=_camera_system_ext

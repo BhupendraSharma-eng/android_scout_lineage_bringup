@@ -5,4 +5,7 @@
 -->
 <resources>
     <bool name="config_showNavigationBar">true</bool>
+    <bool name="config_screen_off_udfps_enabled">true</bool>
+    <bool name="config_dozeAlwaysOnDisplayAvailable">true</bool>
+    <bool name="config_dozeAlwaysOnEnabled">false</bool>
 </resources>

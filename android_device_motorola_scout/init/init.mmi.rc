@@ -241,6 +241,8 @@ on property:vendor.hw.touch.status="dead"
     start vendor.touch-dead-sh
 
 on property:vendor.hw.touch.status="ready"
+    # Enable the zero-tap bit without changing single/double tap.
+    write /sys/devices/virtual/touchscreen/primary/gesture 17
     start vendor.touch-ready-sh
 
 service vendor.mbm_spy /vendor/bin/mbm_spy
