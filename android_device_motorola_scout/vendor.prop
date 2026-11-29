@@ -54,3 +54,11 @@ bluetooth.profile.bap.broadcast.source.enabled=false
 # A2DP: software encoding. The MTK hardware-offload session starts but produces no audio on
 # LineageOS; the software path works (and is what the LHDC v5 encoder needs)
 persist.bluetooth.a2dp_offload.disabled=true
+
+# Display refresh policy (stock values from its system build.prop): drop to a lower rate when
+# idle / after touch, pick the rate from content, and let apps/video render at divisors
+# of the panel rate (120/90/60 Hz modes; render rates down to 20 Hz)
+ro.surface_flinger.set_idle_timer_ms=500
+ro.surface_flinger.set_touch_timer_ms=1000
+ro.surface_flinger.use_content_detection_for_refresh_rate=true
+ro.surface_flinger.enable_frame_rate_override=true
