@@ -139,8 +139,6 @@ SOURCE_OVERRIDE = {
     'libkeystore-wifi-hidl',
     'libladder',
     'libldnhncr',
-    'libmtkperf_client_vendor',
-    'libperfctl_vendor',
     'libpowerhalwrap_vendor',
     'libprotobuf-cpp-full-21.7',
     'libprotobuf-cpp-lite-21.7',
@@ -454,9 +452,9 @@ FORCE_LINES = {
     'system/framework/moto-settings.jar': 'system/framework/moto-settings.jar:system_ext/framework/moto-settings.jar',
     'system/framework/motoaudioeffectsdk.jar': 'system/framework/motoaudioeffectsdk.jar:system_ext/framework/motoaudioeffectsdk.jar',
     # stock MTK perf client/ctl, dlopen'ed by touch_boost, the codec2 HAL and power HALs. The
-    # hardware/mediatek modules of the same name are ABI-incompatible stubs that nothing installs.
-    'vendor/lib64/libmtkperf_client_vendor.so': 'vendor/lib64/libmtkperf_client_vendor.so;MAKE_COPY_RULE_ONLY',
-    'vendor/lib64/libperfctl_vendor.so': 'vendor/lib64/libperfctl_vendor.so;MAKE_COPY_RULE_ONLY',
+    # hardware/mediatek stubs of the same name are ABI-incompatible; their namespace is not imported.
+    'vendor/lib64/libmtkperf_client_vendor.so': 'vendor/lib64/libmtkperf_client_vendor.so',
+    'vendor/lib64/libperfctl_vendor.so': 'vendor/lib64/libperfctl_vendor.so',
     # stock MTK BT audio module: the AOSP one opened A2DP as a software session while the stack
     # used hardware offload. Installed as audio.bluetooth.<ro.hardware> (libhardware loads it before .default).
     'vendor/lib64/hw/audio.bluetooth.default.so': 'vendor/lib64/hw/audio.bluetooth.default.so:vendor/lib64/hw/audio.bluetooth.mt6878.so;MAKE_COPY_RULE_ONLY',

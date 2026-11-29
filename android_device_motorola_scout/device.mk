@@ -207,7 +207,6 @@ PRODUCT_PACKAGES += \
 PRODUCT_SOONG_NAMESPACES += \
     $(DEVICE_PATH) \
     hardware/mediatek \
-    hardware/mediatek/libmtkperf_client \
     hardware/mediatek/libion_mtk \
     hardware/mediatek/wlan/wifi_hal \
     hardware/motorola

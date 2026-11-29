@@ -11,7 +11,8 @@ ro.surface_flinger.primary_display_orientation=ORIENTATION_0
 ro.surface_flinger.protected_contents=true
 ro.surface_flinger.set_idle_timer_ms=500
 ro.surface_flinger.set_touch_timer_ms=1000
-ro.surface_flinger.supports_background_blur=1
+# TEMPORARY: blur off until GPU scaling under blur is fixed (ROADMAP Tier 3)
+ro.surface_flinger.supports_background_blur=0
 ro.surface_flinger.use_color_management=true
 ro.surface_flinger.use_smart_90_for_video=true
 
