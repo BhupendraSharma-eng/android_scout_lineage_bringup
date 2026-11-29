@@ -156,6 +156,39 @@ PRODUCT_PACKAGES += \
     hwservicemanager \
     vndservicemanager
 
+# Feature permissions (AOSP prebuilt_etc modules; the stock copies are skipped by the blob list)
+PRODUCT_PACKAGES += \
+    android.hardware.bluetooth_le.prebuilt.xml \
+    android.hardware.bluetooth.prebuilt.xml \
+    android.hardware.camera.concurrent.prebuilt.xml \
+    android.hardware.location.gps.prebuilt.xml \
+    android.hardware.sensor.accelerometer.prebuilt.xml \
+    android.hardware.sensor.barometer.prebuilt.xml \
+    android.hardware.sensor.compass.prebuilt.xml \
+    android.hardware.sensor.gyroscope.prebuilt.xml \
+    android.hardware.sensor.hifi_sensors.prebuilt.xml \
+    android.hardware.sensor.light.prebuilt.xml \
+    android.hardware.sensor.proximity.prebuilt.xml \
+    android.hardware.sensor.stepcounter.prebuilt.xml \
+    android.hardware.sensor.stepdetector.prebuilt.xml \
+    android.hardware.telephony.ims.prebuilt.xml \
+    android.hardware.usb.accessory.prebuilt.xml \
+    android.hardware.vulkan.compute-0.prebuilt.xml \
+    android.hardware.vulkan.level-1.prebuilt.xml \
+    android.hardware.vulkan.version-1_3.prebuilt.xml \
+    android.hardware.wifi.direct.prebuilt.xml \
+    android.hardware.wifi.passpoint.prebuilt.xml \
+    android.hardware.wifi.prebuilt.xml \
+    android.software.device_id_attestation.prebuilt.xml \
+    android.software.ipsec_tunnels.prebuilt.xml \
+    android.software.opengles.deqp.level-2023-03-01.prebuilt.xml \
+    android.software.verified_boot.prebuilt.xml \
+    android.software.vulkan.deqp.level-2023-03-01.prebuilt.xml
+
+# Overlays (device framework defaults: navigation bar, 120 Hz peak refresh)
+PRODUCT_PACKAGES += \
+    FrameworksResScoutDefaults
+
 # Permissions (MTK telephony priv-apps in system_ext)
 PRODUCT_PACKAGES += \
     privapp-permissions-scout-mtk.xml

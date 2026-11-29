@@ -30,3 +30,7 @@ ro.soc.model=MT6878
 
 # TEMPORARY for bring-up: log (not crash on) missing privapp allowlist entries
 ro.control_privapp_permissions=log
+
+# Default preferred network: NR/LTE/GSM/WCDMA (33) on both slots; AOSP falls back to
+# WCDMA-preferred without it, which excludes LTE and leaves LTE-only carriers (Jio) unregistered
+ro.telephony.default_network=33,33
