@@ -86,6 +86,17 @@ PRODUCT_PACKAGES += \
     android.hardware.health-service.mediatek \
     android.hardware.health-service.mediatek-recovery
 
+# Charging control (Settings > Battery > Charging control): Motorola adaptive-charge
+# module limits. upper_limit must be written before lower_limit (the HAL does max first).
+PRODUCT_PACKAGES += \
+    vendor.lineage.health-service.default
+
+$(call soong_config_set,lineage_health,charging_control_supports_limit,true)
+$(call soong_config_set,lineage_health,charging_control_supports_toggle,false)
+$(call soong_config_set,lineage_health,charging_control_supports_bypass,false)
+$(call soong_config_set,lineage_health,charging_control_limit_start_path,/sys/module/qpnp_adaptive_charge/parameters/lower_limit)
+$(call soong_config_set,lineage_health,charging_control_limit_stop_path,/sys/module/qpnp_adaptive_charge/parameters/upper_limit)
+
 # Init
 PRODUCT_PACKAGES += \
     fstab.mt6878 \
