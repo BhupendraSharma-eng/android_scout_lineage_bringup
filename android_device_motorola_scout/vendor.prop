@@ -76,4 +76,6 @@ ro.vendor.fingerprint.legacy_pointer_events=true
 ro.vendor.audio.dolby_dap_headtracking=true
 ro.vendor.audio.scout_a2dp_spatializer_handoff=true
 ro.audio.spatializer_enabled=true
-ro.audio.stereo_spatialization_enabled=true
+# Keep stereo music on the regular stereo A2DP mixer so Dolby DAP processes it in stereo (0x3)
+# rather than moving onto a 7.1 float (0x63F) Spatializer mixer, which crashes libswdap.so.
+ro.audio.stereo_spatialization_enabled=false

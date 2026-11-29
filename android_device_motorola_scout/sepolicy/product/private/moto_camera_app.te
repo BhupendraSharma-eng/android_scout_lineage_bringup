@@ -20,3 +20,13 @@ allow moto_camera_app {
     mediaserver_service
     radio_service
 }:service_manager find;
+
+# Remaining stock grants (stock motoappdomain + moto_camera_app). The ANC/Jiigan HDR engine uses
+# the GPU (gpuservice) and executes runtime-generated code from memfd/tmpfs; without these it
+# throws on the snapshot thread (no AVC logged: covered by dontaudit rules).
+allow moto_camera_app gpu_service:service_manager find;
+binder_call(moto_camera_app, gpuservice)
+allow moto_camera_app appdomain:memfd_file { read write getattr map execute };
+allow moto_camera_app appdomain_tmpfs:file { read write getattr map execute };
+allow moto_camera_app privapp_data_file:file execute;
+allow moto_camera_app { mediadrmserver_service thermal_service }:service_manager find;
