@@ -1,0 +1,16 @@
+# TEMPORARY hotfix until the root causes are fixed (see docs/ROADMAP.md T0):
+# - touch_boost crash-loops (SIGSEGV, failed libmtkperf_client_vendor load)
+# - mtkpower_applist spins a core at 100% (APPListFPS busy loop in check_fbc_supported)
+service touch_boost /system/bin/true
+    override
+    class main
+    user system
+    group system
+    oneshot
+
+service vendor.mtkpower_applist-default /vendor/bin/hw/vendor.mediatek.hardware.mtkpower_applist-service.mediatek
+    override
+    class hal
+    user system
+    group system
+    disabled
