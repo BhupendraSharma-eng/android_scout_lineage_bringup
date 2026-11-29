@@ -32,7 +32,6 @@ BOARD_KERNEL_PAGESIZE := 4096
 BOARD_KERNEL_IMAGE_NAME := Image.gz
 BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2
 # TEMPORARY for bring-up: no device sepolicy yet; remove once denials are fixed
-BOARD_BOOTCONFIG += androidboot.selinux=permissive
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_MKBOOTIMG_ARGS += --kernel_offset $(BOARD_KERNEL_OFFSET)
 BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)
@@ -181,6 +180,9 @@ TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 # SELinux (MediaTek vendor policy shared with other Lineage MTK devices)
 include device/mediatek/sepolicy_vndr/SEPolicy.mk
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+# Moto Camera 5 runs in the stock moto_camera_app domain (product policy)
+PRODUCT_PUBLIC_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/product/public
+PRODUCT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/product/private
 
 # Wi-Fi (MediaTek connsys, same configuration as other Lineage MTK devices)
 BOARD_WLAN_DEVICE := MediaTek

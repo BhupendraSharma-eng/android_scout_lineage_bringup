@@ -1,0 +1,18 @@
+type charge_only, domain;
+type charge_only_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(charge_only)
+
+allow charge_only self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+r_dir_file(charge_only, sysfs_batteryinfo)
+r_dir_file(charge_only, sysfs_leds)
+allow charge_only sysfs_leds:file rw_file_perms;
+allow charge_only sysfs_power:file rw_file_perms;
+allow charge_only { input_device graphics_device }:dir r_dir_perms;
+allow charge_only gpu_device:dir search;
+allow charge_only { dri_device graphics_device input_device rtc_device tty_device }:chr_file rw_file_perms;
+allow charge_only chargeonly_data_file:dir rw_dir_perms;
+allow charge_only chargeonly_data_file:file create_file_perms;
+get_prop(charge_only, vendor_mot_init_prop)
+wakelock_use(charge_only)
+set_prop(charge_only, powerctl_prop)

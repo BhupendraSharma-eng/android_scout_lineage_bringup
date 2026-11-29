@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Traverse the thermal tree and read the camera HAL's temperature input.
+allow mtk_hal_camera sysfs_therm:dir search;
+allow mtk_hal_camera sysfs_therm:file { getattr open read };

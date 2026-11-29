@@ -71,3 +71,8 @@ debug.renderengine.backend=skiaglthreaded
 # Goodix optical FPS: the HAL (fingerprint AIDL V3) only acts on the legacy onPointerDown/Up,
 # not the *WithContext variants (needs patches/frameworks_base-fingerprint-legacy-pointer.patch)
 ro.vendor.fingerprint.legacy_pointer_events=true
+
+# Dolby DAP head tracking on the software A2DP output
+ro.vendor.audio.dolby_dap_headtracking=true
+ro.audio.spatializer_enabled=true
+ro.audio.stereo_spatialization_enabled=true

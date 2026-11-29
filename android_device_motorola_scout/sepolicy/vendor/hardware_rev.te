@@ -1,0 +1,16 @@
+type hardware_rev, domain;
+type hardware_rev_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(hardware_rev)
+
+allow hardware_rev { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+r_dir_file(hardware_rev, sysfs)
+r_dir_file(hardware_rev, sysfs_ram)
+r_dir_file(hardware_rev, sysfs_touchclass)
+allow hardware_rev scout_panel_name:file r_file_perms;
+allow hardware_rev vendor_data_file:dir search;
+allow hardware_rev hwrev_data_file:dir create_dir_perms;
+allow hardware_rev hwrev_data_file:file create_file_perms;
+type_transition hardware_rev vendor_data_file:dir hwrev_data_file "hardware_revisions";
+allow hardware_rev vendor_data_file:dir { write add_name };

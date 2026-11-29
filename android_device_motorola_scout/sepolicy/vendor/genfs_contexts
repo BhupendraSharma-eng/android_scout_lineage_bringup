@@ -11,3 +11,17 @@ genfscon sysfs /devices/platform/soc/14000000.dispsys-config/drm/card0/card0-DSI
 genfscon proc /tiktap_buf u:object_r:proc_tiktap_buf:s0
 genfscon sysfs /module/qpnp_adaptive_charge/parameters u:object_r:sysfs_charging_control:s0
 genfscon sysfs /devices/platform/soc/11e00000.i2c/i2c-3/3-006c/power_supply/cp-slave/type u:object_r:sysfs_batteryinfo:s0
+
+# Ported stock vendor script/helper domains
+genfscon proc /hw u:object_r:proc_hwconf:s0
+genfscon proc /config u:object_r:proc_hwconf:s0
+genfscon proc /bootinfo u:object_r:proc_bootinfo:s0
+genfscon sysfs /ram u:object_r:sysfs_ram:s0
+genfscon sysfs /class/capsense u:object_r:sysfs_capsense:s0
+genfscon sysfs /devices/virtual/capsense u:object_r:sysfs_capsense:s0
+genfscon sysfs /devices/platform/soc/14000000.dispsys-config/drm/card0/card0-DSI-1/panelName u:object_r:scout_panel_name:s0
+genfscon sysfs /firmware/devicetree/base/chosen/mmi,panel_name u:object_r:scout_panel_name:s0
+genfscon sysfs /devices/platform/smart_battery/power_supply/battery/manufacturing_date u:object_r:scout_battery_manufacturing_date:s0
+genfscon sysfs /devices/platform/soc/1cc04000.spmi/spmi-0/0-04/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/smart_battery/power_supply/battery/wakeup u:object_r:sysfs_wakeup:s0
+genfscon proc /sys/vm/dirty_background_bytes u:object_r:proc_dirty:s0

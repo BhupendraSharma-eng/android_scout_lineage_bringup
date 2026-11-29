@@ -15,3 +15,8 @@ vendor.zuialarm.hardware.alarm.IAlarm/default u:object_r:hal_alarm_zui_aidl_serv
 # AIDL registrations by the existing MTK IMS daemons
 vendor.mediatek.hardware.clientapi.IClientApi/clientapi_aidl_service u:object_r:mtk_hal_clientapi_service:s0
 vendor.mediatek.hardware.rcs.IRcs/default u:object_r:mtk_hal_rcs_ua_service:s0
+
+# Ported stock vendor script/helper domains
+vendor.mediatek.hardware.nwk_opt_new.INwkOptNew/default u:object_r:mtk_hal_nwk_opt_service:s0
+vendor.tsa.hdcp.IHDCPInterface/default u:object_r:scout_tsa_hdcp_aidl_service:s0
+com.motorola.hardware.biometric.fingerprint.IMotoFingerPrint/default u:object_r:scout_moto_fingerprint_service:s0

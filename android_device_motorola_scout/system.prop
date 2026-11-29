@@ -28,3 +28,6 @@ dalvik.vm.usejit=true
 
 # FUSE
 persist.sys.fuse.passthrough.enable=true
+
+# DaxService parses the current AudioDeviceBroker inventory format.
+ro.audio.useNewDeviceInventory=true

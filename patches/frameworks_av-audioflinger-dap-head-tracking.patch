@@ -1,0 +1,570 @@
+From f5d7fc95959a48ecb391cce871bc0ad682d9ecfc Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 29 Nov 2026 15:02:05 +0530
+Subject: [PATCH] AudioFlinger: forward routed A2DP head pose to Dolby DAP
+
+Gate the worker on a scout property and DaxService head tracking mode. Match the dynamic tracker to the routed headset UUID and serialize the legacy commands with DAP processing without acquiring a client effect handle.
+---
+ services/audioflinger/Android.bp           |   8 +
+ services/audioflinger/AudioFlinger.cpp     |  43 ++++
+ services/audioflinger/AudioFlinger.h       |   4 +
+ services/audioflinger/DapPoseForwarder.cpp | 231 +++++++++++++++++++++
+ services/audioflinger/DapPoseForwarder.h   |  58 ++++++
+ services/audioflinger/Effects.cpp          |  61 ++++++
+ services/audioflinger/Effects.h            |   5 +
+ services/audioflinger/IAfEffect.h          |   4 +
+ 8 files changed, 414 insertions(+)
+ create mode 100644 services/audioflinger/DapPoseForwarder.cpp
+ create mode 100644 services/audioflinger/DapPoseForwarder.h
+
+diff --git a/services/audioflinger/Android.bp b/services/audioflinger/Android.bp
+index 5dd33e5..70f53f5 100644
+--- a/services/audioflinger/Android.bp
++++ b/services/audioflinger/Android.bp
+@@ -197,9 +197,17 @@ cc_library {
+         "libaudioflinger_dependencies",
+     ],
+ 
++    shared_libs: [
++        "libbase",
++        "libheadtracking",
++        "libheadtracking-binding",
++        "libsensor",
++    ],
++
+     srcs: [
+         "AudioFlinger.cpp",
+         "Client.cpp",
++        "DapPoseForwarder.cpp",
+         "DeviceEffectManager.cpp",
+         "Effects.cpp",
+         "MelReporter.cpp",
+diff --git a/services/audioflinger/AudioFlinger.cpp b/services/audioflinger/AudioFlinger.cpp
+index b37dc6f..767fec9 100644
+--- a/services/audioflinger/AudioFlinger.cpp
++++ b/services/audioflinger/AudioFlinger.cpp
+@@ -359,6 +359,11 @@ void AudioFlinger::onFirstRef()
+     mMelReporter = sp<MelReporter>::make(sp<IAfMelReporterCallback>::fromExisting(this),
+                                          mPatchPanel);
+ 
++    if (DapPoseForwarder::enabled()) {
++        mDapPoseForwarder = std::make_unique<DapPoseForwarder>(
++                [this] { return findDapPoseTarget(); });
++    }
++
+     ALOGD("%s: TimerQueue %s", __func__, mTimerQueue->ready() ? "ready" : "uninitialized");
+ }
+ 
+@@ -482,8 +487,45 @@ std::optional<media::AudioVibratorInfo> AudioFlinger::getDefaultVibratorInfo_l()
+     return mAudioVibratorInfos.front();
+ }
+ 
++std::optional<DapPoseForwarder::Target> AudioFlinger::findDapPoseTarget() {
++    std::optional<DapPoseForwarder::Target> target;
++    audio_utils::lock_guard afLock(mutex());
++    for (const auto& [output, thread] : mPlaybackThreads) {
++        if (thread->type() != IAfThreadBase::MIXER && thread->type() != IAfThreadBase::SPATIALIZER) {
++            continue;
++        }
++
++        audio_utils::lock_guard threadLock(thread->mutex());
++        if (thread->inStandby() || thread->isSuspended()) continue;
++        const auto& devices = thread->outDeviceTypeAddrs();
++        if (devices.size() != 1 || !audio_is_a2dp_out_device(devices.front().mType)
++                || devices.front().mAddress.empty()) {
++            continue;
++        }
++        const auto chain = thread->getEffectChain_l(AUDIO_SESSION_OUTPUT_MIX);
++        if (!chain) continue;
++        const auto effect = chain->getEffectFromUuid_l(&DapPoseForwarder::kDapUuid);
++        if (!effect || !effect->dapHeadTrackingRequested()) continue;
++        bool active = false;
++        for (const auto& base : thread->getTracks_l()) {
++            const auto track = base->asIAfTrack();
++            if (track && !track->isInvalid() && thread->isTrackActive_l(track)) {
++                active = true;
++                break;
++            }
++        }
++        if (!active) continue;
++        // A shared DAP controller cannot unambiguously follow two independently routed mixers.
++        if (target) return std::nullopt;
++        target = DapPoseForwarder::Target{
++                output, devices.front().mAddress, effect, effect->getCallback()};
++    }
++    return target;
++}
++
+ AudioFlinger::~AudioFlinger()
+ {
++    mDapPoseForwarder.reset();
+     while (!mRecordThreads.empty()) {
+         // closeInput_nonvirtual() will remove specified entry from mRecordThreads
+         closeInput_nonvirtual(mRecordThreads.begin()->first);
+@@ -980,6 +1022,7 @@ status_t AudioFlinger::dump(int fd, const Vector<String16>& args)
+         mPatchPanel->dump(fd);
+         mDeviceEffectManager->dump(fd);
+         writeStr(fd, mMelReporter->dump());
++        if (mDapPoseForwarder) writeStr(fd, mDapPoseForwarder->dump());
+ 
+         dprintf(fd, "\n ## BEGIN power dump\n");
+         char value[PROPERTY_VALUE_MAX];
+diff --git a/services/audioflinger/AudioFlinger.h b/services/audioflinger/AudioFlinger.h
+index 7655515..50c11e8 100644
+--- a/services/audioflinger/AudioFlinger.h
++++ b/services/audioflinger/AudioFlinger.h
+@@ -19,6 +19,7 @@
+ 
+ // Classes and interfaces directly used.
+ #include "Client.h"
++#include "DapPoseForwarder.h"
+ #include "DeviceEffectManager.h"
+ #include "EffectConfiguration.h"
+ #include "IAfEffect.h"
+@@ -487,6 +488,9 @@ private:
+                             AudioFlinger() ANDROID_API;
+     ~AudioFlinger() override;
+ 
++    std::optional<DapPoseForwarder::Target> findDapPoseTarget() EXCLUDES_AudioFlinger_Mutex;
++    std::unique_ptr<DapPoseForwarder> mDapPoseForwarder;
++
+     // call in any IAudioFlinger method that accesses mPrimaryHardwareDev
+     status_t initCheck() const { return mPrimaryHardwareDev == NULL ?
+                                                         NO_INIT : NO_ERROR; }
+diff --git a/services/audioflinger/DapPoseForwarder.cpp b/services/audioflinger/DapPoseForwarder.cpp
+new file mode 100644
+index 0000000..ee12ffb
+--- /dev/null
++++ b/services/audioflinger/DapPoseForwarder.cpp
+@@ -0,0 +1,231 @@
++/*
++**
++** Copyright 2014, The Android Open Source Project
++**
++** Licensed under the Apache License, Version 2.0 (the "License");
++** you may not use this file except in compliance with the License.
++** You may obtain a copy of the License at
++**
++**     http://www.apache.org/licenses/LICENSE-2.0
++**
++** Unless required by applicable law or agreed to in writing, software
++** distributed under the License is distributed on an "AS IS" BASIS,
++** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++** See the License for the specific language governing permissions and
++** limitations under the License.
++*/
++
++#include "DapPoseForwarder.h"
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <charconv>
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++#include <utility>
++
++#include <android-base/stringprintf.h>
++#include <cutils/properties.h>
++#include <media/QuaternionUtil.h>
++#include <media/SensorPoseProvider.h>
++#include <sensor/SensorManager.h>
++
++namespace android {
++namespace {
++
++using namespace std::chrono_literals;
++using media::SensorPoseProvider;
++
++constexpr auto kSamplePeriod = 20ms;
++constexpr auto kProbePeriod = 250ms;
++constexpr char kSensorClient[] = "headtracker";
++
++int32_t findHeadSensor(const std::string& address) {
++    // Same Bluetooth UUID layout used by SpatializerHelper and the dynamic sensor HAL.
++    std::array<uint8_t, 16> uuid{};
++    uuid[8] = 'B';
++    uuid[9] = 'T';
++    if (address.size() != 17) return SensorPoseProvider::INVALID_HANDLE;
++    for (size_t i = 0; i < 6; ++i) {
++        const char* first = address.data() + 3 * i;
++        unsigned int octet{};
++        const auto [end, error] = std::from_chars(first, first + 2, octet, 16);
++        if (error != std::errc{} || end != first + 2 || (i != 5 && first[2] != ':')) {
++            return SensorPoseProvider::INVALID_HANDLE;
++        }
++        uuid[10 + i] = octet;
++    }
++    auto& manager = SensorManager::getInstanceForPackage(String16(kSensorClient));
++    Vector<Sensor> sensors;
++    if (manager.getDynamicSensorList(sensors) < 0) return SensorPoseProvider::INVALID_HANDLE;
++    int32_t match = SensorPoseProvider::INVALID_HANDLE;
++    for (const auto& sensor : sensors) {
++        if (sensor.getType() == ASENSOR_TYPE_HEAD_TRACKER
++                && std::equal(uuid.begin(), uuid.end(), sensor.getUuid().b)) {
++            // Prefer the A2DP descriptor on a dual-mode headset.
++            if ((sensor.getVersion() >> 24) == 1) return sensor.getHandle();
++            match = sensor.getHandle();
++        }
++    }
++    return match;
++}
++
++} // namespace
++
++class DapPoseForwarder::Worker : private SensorPoseProvider::Listener {
++public:
++    explicit Worker(std::function<std::optional<Target>()> findTarget)
++        : mFindTarget(std::move(findTarget)), mThread([this] { run(); }) {}
++
++    ~Worker() {
++        {
++            std::lock_guard lock(mMutex);
++            mQuit = true;
++        }
++        mWake.notify_one();
++        mThread.join();
++    }
++
++    std::string dump() const {
++        return base::StringPrintf(
++                "DAP head tracking: output=%d sensor=%d start_0x200=%u stop_0x200=%u"
++                " recenter_0x204=%u rotation_0x203=%u last_error=%d\n",
++                mOutput.load(), mSensor.load(), mStarts.load(), mStops.load(), mRecenters.load(),
++                mRotations.load(), mLastError.load());
++    }
++
++private:
++    void onPose(int64_t, int32_t handle, const media::Pose3f& pose,
++                const std::optional<media::Twist3f>&, bool isNewReference) override {
++        const auto rotation = media::quaternionToRotationVector(pose.rotation());
++        if (!rotation.allFinite()) return;
++        std::lock_guard lock(mMutex);
++        if (handle != mSensor.load()) return;
++        // Keep the newest sample and carry a discontinuity across overwritten samples.
++        mRotation = std::array{rotation.x(), rotation.y(), rotation.z()};
++        mRecenter |= isNewReference;
++    }
++
++    template <typename T>
++    bool send(int32_t param, const T& value, std::atomic<unsigned>& counter) {
++        const auto status = mTarget->effect->sendDapHeadTrackingParameter(
++                mTarget->callback, param, &value, sizeof(value));
++        if (status == OK) {
++            ++counter;
++        } else {
++            mLastError = status;
++        }
++        return status == OK;
++    }
++
++    void stop() {
++        if (!mTarget) return;
++        // The provider joins its callback thread. Do not hold the mailbox mutex here.
++        mProvider.reset();
++        mSensor = SensorPoseProvider::INVALID_HANDLE;
++        mOutput = AUDIO_IO_HANDLE_NONE;
++        send(kEnable, int32_t{0}, mStops);
++        mTarget.reset();
++        std::lock_guard lock(mMutex);
++        mRotation.reset();
++        mRecenter = true;
++    }
++
++    void start(const Target& target, int32_t sensor) {
++        mProvider = SensorPoseProvider::create(kSensorClient, this);
++        if (!mProvider) {
++            mLastError = NO_INIT;
++            return;
++        }
++        mTarget = target;
++        if (!send(kEnable, int32_t{1}, mStarts)) {
++            mTarget.reset();
++            mProvider.reset();
++            return;
++        }
++        mSensor = sensor;
++        if (!mProvider->startSensor(sensor, kSamplePeriod)) {
++            mLastError = INVALID_OPERATION;
++            stop();
++            return;
++        }
++        mOutput = target.output;
++    }
++
++    bool forwardSample() {
++        std::optional<std::array<float, 3>> rotation;
++        bool recenter;
++        {
++            std::lock_guard lock(mMutex);
++            rotation = std::exchange(mRotation, std::nullopt);
++            recenter = mRecenter;
++            if (rotation) mRecenter = false;
++        }
++        if (!rotation) return true;
++        if (recenter && !send(kRecenter, int32_t{1}, mRecenters)) return false;
++        return send(kRotation, *rotation, mRotations);
++    }
++
++    void run() {
++        auto nextProbe = std::chrono::steady_clock::time_point::min();
++        for (;;) {
++            {
++                std::unique_lock lock(mMutex);
++                if (mWake.wait_for(lock, mTarget ? kSamplePeriod : kProbePeriod,
++                                   [this] { return mQuit; })) break;
++            }
++
++            const auto target = mFindTarget();
++            if (mTarget != target) stop();
++            if (!target) continue;
++
++            // Recheck discovery at a lower rate than pose delivery. A disconnected dynamic
++            // sensor can vanish without another pose callback.
++            const auto now = std::chrono::steady_clock::now();
++            if (now >= nextProbe) {
++                nextProbe = now + kProbePeriod;
++                const int32_t sensor = findHeadSensor(target->address);
++                if (sensor != mSensor.load()) stop();
++                if (sensor != SensorPoseProvider::INVALID_HANDLE && !mTarget
++                        && mFindTarget() == target) {
++                    start(*target, sensor);
++                }
++            }
++            if (mTarget && !forwardSample()) stop();
++        }
++        stop();
++    }
++
++    const std::function<std::optional<Target>()> mFindTarget;
++    std::optional<Target> mTarget;
++    std::unique_ptr<SensorPoseProvider> mProvider;
++    std::atomic<audio_io_handle_t> mOutput{AUDIO_IO_HANDLE_NONE};
++    std::atomic<int32_t> mSensor{SensorPoseProvider::INVALID_HANDLE};
++    std::atomic<unsigned> mStarts{0}, mStops{0}, mRecenters{0}, mRotations{0};
++    std::atomic<status_t> mLastError{OK};
++    std::mutex mMutex;
++    std::condition_variable mWake;
++    bool mQuit = false;
++    bool mRecenter = true;
++    std::optional<std::array<float, 3>> mRotation;
++    std::thread mThread;
++};
++
++bool DapPoseForwarder::enabled() {
++    static const bool enabled = property_get_bool("ro.vendor.audio.dolby_dap_headtracking", false);
++    return enabled;
++}
++
++DapPoseForwarder::DapPoseForwarder(std::function<std::optional<Target>()> findTarget)
++    : mWorker(std::make_unique<Worker>(std::move(findTarget))) {}
++
++DapPoseForwarder::~DapPoseForwarder() = default;
++
++std::string DapPoseForwarder::dump() const {
++    return mWorker->dump();
++}
++
++} // namespace android
+diff --git a/services/audioflinger/DapPoseForwarder.h b/services/audioflinger/DapPoseForwarder.h
+new file mode 100644
+index 0000000..ef4421e
+--- /dev/null
++++ b/services/audioflinger/DapPoseForwarder.h
+@@ -0,0 +1,58 @@
++/*
++**
++** Copyright 2014, The Android Open Source Project
++**
++** Licensed under the Apache License, Version 2.0 (the "License");
++** you may not use this file except in compliance with the License.
++** You may obtain a copy of the License at
++**
++**     http://www.apache.org/licenses/LICENSE-2.0
++**
++** Unless required by applicable law or agreed to in writing, software
++** distributed under the License is distributed on an "AS IS" BASIS,
++** WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++** See the License for the specific language governing permissions and
++** limitations under the License.
++*/
++
++#pragma once
++
++#include "IAfEffect.h"
++
++#include <functional>
++#include <memory>
++#include <optional>
++#include <string>
++
++namespace android {
++
++// Owns the sensor subscription and sends pose commands on a control worker.
++class DapPoseForwarder {
++public:
++    static constexpr effect_uuid_t kDapUuid = {
++            0x9d4921da, 0x8225, 0x4f29, 0xaefa, {0x39, 0x53, 0x7a, 0x04, 0xbc, 0xaa}};
++    static constexpr int32_t kMode = 9; // DaxService user setting
++    static constexpr int32_t kEnable = 0x200;
++    static constexpr int32_t kRotation = 0x203;
++    static constexpr int32_t kRecenter = 0x204;
++
++    struct Target {
++        audio_io_handle_t output;
++        std::string address;
++        sp<IAfEffectModule> effect;
++        sp<EffectCallbackInterface> callback;
++        bool operator==(const Target&) const = default;
++    };
++
++    static bool enabled();
++    explicit DapPoseForwarder(std::function<std::optional<Target>()> findTarget);
++    ~DapPoseForwarder();
++
++    std::string dump() const;
++
++private:
++    class Worker;
++    std::unique_ptr<Worker> mWorker;
++};
++
++} // namespace android
+diff --git a/services/audioflinger/Effects.cpp b/services/audioflinger/Effects.cpp
+index 9d737dd..0d489e0 100644
+--- a/services/audioflinger/Effects.cpp
++++ b/services/audioflinger/Effects.cpp
+@@ -22,6 +22,7 @@
+ #include "Effects.h"
+ 
+ #include "Client.h"
++#include "DapPoseForwarder.h"
+ #include "EffectConfiguration.h"
+ 
+ #include <afutils/FallibleLockGuard.h>
+@@ -1245,6 +1246,18 @@ status_t EffectModule::command(int32_t cmdCode,
+         android_errorWriteLog(0x534e4554, "30204301");
+         return -EINVAL;
+     }
++    int32_t parameter = -1;
++    if (cmdCode == EFFECT_CMD_SET_PARAM && param->psize == sizeof(parameter)
++            && DapPoseForwarder::enabled()) {
++        memcpy(&parameter, param->data, sizeof(parameter));
++        // Scout's bundled capability effect uses the pose as test gain. DAP owns pose rendering.
++        constexpr effect_uuid_t kDiagnosticSpatializer = {
++                0x58151b10, 0x6ae5, 0x11ed, 0xa1eb, {0x02, 0x42, 0xac, 0x12, 0x00, 0x02}};
++        if (parameter == SPATIALIZER_PARAM_HEAD_TO_STAGE && isEffect(kDiagnosticSpatializer)) {
++            reply->assign(std::min(static_cast<size_t>(maxReplySize), sizeof(int32_t)), 0);
++            return OK;
++        }
++    }
+     uint32_t replySize = maxReplySize;
+     reply->resize(replySize);
+     status_t status = mEffectInterface->command(cmdCode,
+@@ -1253,6 +1266,17 @@ status_t EffectModule::command(int32_t cmdCode,
+                                                 &replySize,
+                                                 reply->data());
+     reply->resize(status == NO_ERROR ? replySize : 0);
++    if (parameter == DapPoseForwarder::kMode && param->vsize == sizeof(int32_t)
++            && isEffect(DapPoseForwarder::kDapUuid) && status == OK
++            && replySize == sizeof(int32_t)) {
++        int32_t result;
++        memcpy(&result, reply->data(), sizeof(result));
++        if (result == OK) {
++            int32_t mode;
++            memcpy(&mode, param->data + sizeof(parameter), sizeof(mode));
++            mDapHeadTrackingRequested = mode == 1;
++        }
++    }
+     if (cmdCode != EFFECT_CMD_GET_PARAM && status == NO_ERROR) {
+         for (size_t i = 1; i < mHandles.size(); i++) {
+             IAfEffectHandle *h = mHandles[i];
+@@ -1264,6 +1288,43 @@ status_t EffectModule::command(int32_t cmdCode,
+     return status;
+ }
+ 
++bool EffectModule::dapHeadTrackingRequested() const {
++    audio_utils::lock_guard lock(mutex());
++    return mDapHeadTrackingRequested && isEnabled() && !mSuspended;
++}
++
++status_t EffectModule::sendDapHeadTrackingParameter(const sp<EffectCallbackInterface>& owner,
++        int32_t parameter, const void* value, uint32_t size) {
++    audio_utils::lock_guard lock(mutex());
++    const int32_t zero = 0;
++    const bool stopping = parameter == DapPoseForwarder::kEnable && size == sizeof(zero)
++            && memcmp(value, &zero, sizeof(zero)) == 0;
++    if (mState == DESTROYED || !mEffectInterface) return NO_INIT;
++    if (!stopping && (getCallback() != owner || !isEnabled()
++            || !mDapHeadTrackingRequested || mSuspended)) {
++        return INVALID_OPERATION;
++    }
++
++    // The parameter ID is already four-byte aligned. Use the HAL directly to avoid relaying
++    // every sensor update to effect clients and preserve the DaxService control handle.
++    struct {
++        int32_t status;
++        uint32_t psize;
++        uint32_t vsize;
++        int32_t id;
++        uint8_t data[3 * sizeof(float)];
++    } command{0, sizeof(parameter), size, parameter, {}};
++    static_assert(offsetof(decltype(command), id) == sizeof(effect_param_t));
++    if (size > sizeof(command.data)) return BAD_VALUE;
++    memcpy(command.data, value, size);
++    int32_t result = NO_INIT;
++    uint32_t replySize = sizeof(result);
++    const status_t status = mEffectInterface->command(EFFECT_CMD_SET_PARAM,
++            offsetof(decltype(command), data) + size, &command, &replySize, &result);
++    if (status != OK) return status;
++    return replySize == sizeof(result) ? result : BAD_VALUE;
++}
++
+ bool EffectModule::isProcessEnabled() const
+ {
+     if (mStatus != NO_ERROR) {
+diff --git a/services/audioflinger/Effects.h b/services/audioflinger/Effects.h
+index e9de3f2..7c036a6 100644
+--- a/services/audioflinger/Effects.h
++++ b/services/audioflinger/Effects.h
+@@ -232,6 +232,9 @@ public:
+     void release_l(const std::string& from = "") final REQUIRES(audio_utils::EffectChain_Mutex);
+ 
+     sp<IAfEffectModule> asEffectModule() final { return this; }
++    bool dapHeadTrackingRequested() const final EXCLUDES_EffectBase_Mutex;
++    status_t sendDapHeadTrackingParameter(const sp<EffectCallbackInterface>& owner,
++            int32_t parameter, const void* value, uint32_t size) final EXCLUDES_EffectBase_Mutex;
+ 
+     bool isHapticGenerator() const final;
+     bool isSpatializer() const final;
+@@ -256,6 +259,8 @@ protected:
+ 
+ private:
+ 
++    bool mDapHeadTrackingRequested GUARDED_BY(mutex()) = false;
++
+     // Maximum time allocated to effect engines to complete the turn off sequence
+     static const uint32_t MAX_DISABLE_TIME_MS = 10000;
+ 
+diff --git a/services/audioflinger/IAfEffect.h b/services/audioflinger/IAfEffect.h
+index 7163897..8e358cd 100644
+--- a/services/audioflinger/IAfEffect.h
++++ b/services/audioflinger/IAfEffect.h
+@@ -152,6 +152,10 @@ class IAfEffectModule : public virtual IAfEffectBase {
+     friend class EffectChain;
+ 
+ public:
++    virtual bool dapHeadTrackingRequested() const { return false; }
++    virtual status_t sendDapHeadTrackingParameter(const sp<EffectCallbackInterface>&,
++            int32_t, const void*, uint32_t) EXCLUDES_EffectBase_Mutex { return INVALID_OPERATION; }
++
+     static sp<IAfEffectModule> create(
+             const sp<EffectCallbackInterface>& callback,
+             effect_descriptor_t *desc,
+
+base-commit: 965b3f762126a6a9ee6ac7c93063ed5fb1e82337
+-- 
+2.56.1
+

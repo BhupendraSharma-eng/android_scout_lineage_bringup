@@ -1,0 +1,10 @@
+type init_block_perm, domain;
+type init_block_perm_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(init_block_perm)
+
+allow init_block_perm { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+allow init_block_perm self:capability { chown fowner };
+allow init_block_perm block_device:dir search;
+allow init_block_perm { utags_block_device cid_block_device }:blk_file { getattr setattr };

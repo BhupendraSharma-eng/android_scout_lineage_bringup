@@ -1,0 +1,11 @@
+type mmi_modem-rfs, domain;
+type mmi_modem-rfs_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(mmi_modem-rfs)
+
+allow mmi_modem-rfs { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+# The loop copies modem RFS diagnostics among these stock storage types.
+allow mmi_modem-rfs mnt_vendor_file:dir search;
+allow mmi_modem-rfs { nvdata_file panic_data_file mtk_radio_data_file }:dir rw_dir_perms;
+allow mmi_modem-rfs { nvdata_file panic_data_file mtk_radio_data_file }:file create_file_perms;

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# MediaTek power AIDL and perf HIDL share the platform power HAL labels.
+hal_client_domain(moto_camera_app, hal_power)
+
+# MediaTek ISP service uses the platform camera AIDL label and the MTK BGS HIDL label.
+hal_client_domain(moto_camera_app, hal_camera)
+hal_client_domain(moto_camera_app, hal_mtk_bgs)

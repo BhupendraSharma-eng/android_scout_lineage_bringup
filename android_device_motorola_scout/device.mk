@@ -158,7 +158,8 @@ ENABLE_VENDOR_RIL_SERVICE := true
 
 # Sensors (AOSP multihal; stock sensors.mt6878 / sensors.moto sub-HALs)
 PRODUCT_PACKAGES += \
-    android.hardware.sensors-service.multihal
+    android.hardware.sensors-service.multihal \
+    sensors.dynamic_sensor_hal
 
 # HIDL: AOSP only adds hwservicemanager for shipping API <= 34 (we ship 35), but the
 # stock vendor has HIDL HALs and init.mt6878.rc waits for hwservicemanager.ready on late-fs
@@ -199,6 +200,7 @@ PRODUCT_PACKAGES += \
 
 # Overlays (device framework defaults: navigation bar, 120 Hz peak refresh)
 PRODUCT_PACKAGES += \
+    ApertureResScout \
     FrameworksResScoutDefaults \
     SettingsResScout \
     SystemUIResScout
@@ -257,5 +259,8 @@ PRODUCT_COPY_FILES += \
 
 # Moto Camera 5 and its postprocessing engine
 include $(DEVICE_PATH)/camera/device.mk
+
+# Google apps (lean MindTheGapps selection)
+include $(DEVICE_PATH)/gapps.mk
 
 $(call inherit-product, vendor/motorola/scout/scout-vendor.mk)

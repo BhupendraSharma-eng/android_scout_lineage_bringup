@@ -5,7 +5,7 @@ init_daemon_domain(batt_health)
 r_dir_file(batt_health, sysfs_batteryinfo)
 allow batt_health self:netlink_kobject_uevent_socket { bind create getattr getopt read setopt };
 
-type vendor_persist_batt_health_file, file_type, vendor_file_type;
+type vendor_persist_batt_health_file, file_type;
 allow batt_health { mnt_vendor_file persist_data_file }:dir search;
 allow batt_health vendor_persist_batt_health_file:dir search;
 allow batt_health vendor_persist_batt_health_file:file { getattr open read };

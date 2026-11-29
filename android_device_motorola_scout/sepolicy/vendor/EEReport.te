@@ -1,0 +1,11 @@
+type EEReport, domain;
+type EEReport_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(EEReport)
+
+allow EEReport ccci_device:chr_file r_file_perms;
+allow EEReport sysfs_mdinfo:dir search;
+allow EEReport sysfs_mdinfo:file r_file_perms;
+allow EEReport proc_version:file r_file_perms;
+allow EEReport vendor_dropbox_data_file:dir rw_dir_perms;
+allow EEReport vendor_dropbox_data_file:file create_file_perms;

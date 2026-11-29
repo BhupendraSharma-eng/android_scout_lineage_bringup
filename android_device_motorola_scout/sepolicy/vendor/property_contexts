@@ -1,3 +1,45 @@
 ro.vendor.dolby. u:object_r:vendor_mot_dolby_prop:s0 prefix
 persist.vendor.audio.dolby.tws_tuning u:object_r:vendor_mot_dolby_prop:s0 exact
 vendor.boostfwk.rescue.checkpoint u:object_r:vendor_mtk_boostfwk_checkpoint_prop:s0 exact
+ro.vendor.audio.dolby_dap_headtracking u:object_r:vendor_dolby_dap_headtracking_prop:s0 exact bool
+
+# Ported stock vendor script/helper domains
+vendor.hw. u:object_r:vendor_mot_hw_prop:s0 prefix
+ro.vendor.hw. u:object_r:vendor_mot_hw_prop:s0 prefix
+ro.vendor.bootreason u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.boot_seq u:object_r:vendor_mot_init_prop:s0 exact
+vendor.boot_completed u:object_r:vendor_mot_init_prop:s0 exact
+persist.vendor.factory u:object_r:vendor_mot_factory_prop:s0 exact
+persist.vendor.boot.bootseq.history u:object_r:vendor_mot_boot_prop:s0 exact
+persist.vendor.reboot.bootseq.history u:object_r:vendor_mot_reboot_prop:s0 exact
+persist.vendor.reboot.command.history u:object_r:vendor_mot_reboot_prop:s0 exact
+ro.vendor.hw.boardversion u:object_r:vendor_mot_hw_boardversion_prop:s0 exact
+ro.vendor.manufacturedate u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.sf.lcd_inverted u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.sf.hwc_set_default_colormode u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.mot.hw. u:object_r:vendor_mot_hw_prop:s0 prefix
+ro.vendor.mot.iccid u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.mot.cust_md5 u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.mot.product_wave u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.mot.gki. u:object_r:vendor_mot_init_prop:s0 prefix
+persist.vendor.mot.usb.config u:object_r:vendor_mot_init_prop:s0 exact
+ro.vendor.esimid u:object_r:vendor_mot_init_prop:s0 exact
+persist.vendor.mot.model_for_attestation u:object_r:vendor_mot_init_prop:s0 exact
+vendor.thermal.mode u:object_r:vendor_mot_thermal_prop:s0 exact
+persist.vendor.touch. u:object_r:vendor_mot_touchscreen_prop:s0 prefix
+ro.vendor.touch. u:object_r:vendor_mot_touchscreen_prop:s0 prefix
+ro.vendor.mot.hw.lid u:object_r:vendor_mot_hw_prop:s0 exact
+ro.vendor.boot. u:object_r:vendor_mot_boot_prop:s0 prefix
+ro.vendor.src_thermal u:object_r:vendor_mot_thermal_prop:s0 exact
+persist.vendor.tl.already_backup u:object_r:vendor_mot_tl_bak_prop:s0 exact
+persist.vendor.hardware.fingerprint u:object_r:vendor_mot_fingerprint_prop:s0 exact
+persist.vendor.fingerprint.dump_image u:object_r:vendor_mot_fingerprint_prop:s0 exact
+ro.vendor.hw.fps_id u:object_r:vendor_mot_fingerprint_prop:s0 exact
+ro.vendor.hw.fps_id2 u:object_r:vendor_mot_fingerprint_prop:s0 exact
+vendor.hw.fingerprint.status u:object_r:vendor_mot_fingerprint_prop:s0 exact
+vendor.hw.fingerprint.hwid u:object_r:vendor_mot_fingerprint_prop:s0 exact
+vendor.hw.fps.ident u:object_r:vendor_mot_fingerprint_prop:s0 exact
+vendor.ese. u:object_r:vendor_mot_secure_element_prop:s0 prefix
+vendor.nfc.fw_status u:object_r:vendor_mot_nfc_prop:s0 exact
+persist.vendor.nfc. u:object_r:vendor_mot_nfc_prop:s0 prefix
+vendor.boostfwk.scroll.duration.h u:object_r:vendor_scout_boostfwk_scroll_duration_prop:s0 exact

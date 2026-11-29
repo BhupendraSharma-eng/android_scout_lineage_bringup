@@ -1,0 +1,8 @@
+--- a/hals.conf
++++ b/hals.conf
+@@ -1,4 +1,5 @@
+ android.hardware.sensors@2.X-subhal-mediatek.so
+ sensors.light_compensate.so
+ sensors.light_compensate.1.0.so
+ sensors.moto.so
++sensors.dynamic_sensor_hal.so

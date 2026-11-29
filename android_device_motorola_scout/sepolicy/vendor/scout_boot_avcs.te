@@ -1,0 +1,88 @@
+# Backlight brightness and panel identification.
+allow { hal_sensorext_default motpsd hal_mothaptic_default } sysfs_leds:dir search;
+allow { hal_sensorext_default motpsd } sysfs_leds:file { getattr open read };
+allow { hal_sensorext_default hal_moto_panel_default init_hw } scout_panel_name:file r_file_perms;
+allow hal_mothaptic_default sysfs_vibrator:dir search;
+allow hal_mothaptic_default sysfs_vibrator:file { open read write };
+vndbinder_use(hal_moto_panel_default)
+
+# Sensor calibration payload established by the existing vendor init setup.
+allow hal_sensorext_default { mnt_vendor_file persist_data_file scout_als_data_file }:dir search;
+allow hal_sensorext_default scout_als_data_file:file rw_file_perms;
+allow motpsd hf_manager_device:chr_file { open read write ioctl };
+allowxperm motpsd hf_manager_device:chr_file ioctl 0x6108;
+
+# Keep fingerprint calibration and bookkeeping under their own labels.
+set_prop(hal_fingerprint_default, vendor_mot_fingerprint_prop)
+allow hal_fingerprint_default { mnt_vendor_file persist_data_file persist_fps_file }:dir search;
+allow hal_fingerprint_default persist_fps_file:file r_file_perms;
+allow hal_fingerprint_default scout_fps_data_file:dir rw_dir_perms;
+allow hal_fingerprint_default scout_fps_data_file:file create_file_perms;
+allowxperm hal_fingerprint_default fingerprint_device:chr_file ioctl { 0x6700 0x6702-0x6704 };
+
+allow hal_mottouch_default sysfs_touchclass:dir search;
+allow hal_mottouch_default scout_touchrec_data_file:dir search;
+allow hal_mottouch_default scout_touchrec_data_file:file { open write };
+
+# Existing client membership and Dolby data labeling live in the scout policy.
+binder_call(hal_audio_default, hal_aidl_dms_default)
+binder_call(hal_aidl_dms_default, hal_audio_default)
+binder_call(platform_app, hal_aidl_dms_default)
+binder_call(hal_aidl_dms_default, platform_app)
+allowxperm hal_aidl_dms_default vendor_dolby_file:file ioctl { 0xf501 0xf50c };
+
+# The existing context marks both the service's thermal configuration and its symlink.
+allow thermal_core thermal_core_data_file:lnk_file read;
+allow mobicore mnt_vendor_trustlet_file:dir { open read };
+allow mobicore mnt_vendor_trustlet_file:file write;
+allow vendor_init vendor_persist_batt_health_file:file setattr;
+allow batt_health scout_battery_manufacturing_date:file { getattr open read write };
+allow batt_health sysfs:dir { open read };
+allow hardware_status sysfs:dir { open read };
+allow hardware_status hwstatus_data_file:dir create_dir_perms;
+allow hardware_status hwstatus_data_file:file create_file_perms;
+
+allow eara_io proc_earaio:file ioctl;
+allowxperm eara_io proc_earaio:file ioctl 0x6704;
+allow hal_vibrator_default proc_tiktap_buf:file { ioctl map read };
+allow mtk_hal_nvramagent gsm0710muxd_device:chr_file rw_file_perms;
+allow mtk_hal_nvramagent nvcfg_file:dir search;
+allow mtk_hal_nvramagent sysfs_ccci:dir search;
+allow mtk_hal_nvramagent sysfs_ccci:file { open read };
+
+allow capsense_reset sysfs_capsense:dir search;
+allow capsense_reset sysfs_capsense:file { open write };
+allow capsense_reset input_device:dir r_dir_perms;
+allow capsense_reset input_device:chr_file { open read ioctl };
+allowxperm capsense_reset input_device:chr_file ioctl 0x4506;
+
+# Use the existing platform wakeup label for this additional stable parent.
+allow hal_sensors_default sysfs:dir { open read };
+allow hal_sensors_default sysfs:file { getattr open read };
+allow mtk_hal_camera persist_data_file:dir search;
+get_prop(mtk_hal_camera, camera_config_prop)
+allow mtk_hal_power gpu_device:dir search;
+allow mtk_hal_power dri_device:chr_file rw_file_perms;
+set_prop(mtk_hal_power, vendor_scout_boostfwk_scroll_duration_prop)
+
+type scout_frs_socket, file_type;
+allow init scout_frs_socket:sock_file { create setattr unlink };
+allow thermal_core scout_frs_socket:sock_file { getattr setattr };
+unix_socket_connect(mtk_hal_power, scout_frs, thermal_core)
+
+get_prop(hal_sensors_default, boot_status_prop)
+get_prop(volte_rcs_ua, radio_control_prop)
+allowxperm hal_vibrator_default proc_tiktap_buf:file ioctl 0xff01;
+allowxperm mtk_hal_power dri_device:chr_file ioctl 0x64a0;
+allowxperm mtk_hal_nvramagent gsm0710muxd_device:chr_file ioctl 0x5401;
+allow vendor_init proc_dirty:file w_file_perms;
+
+# Init owns the socket creation. The service inherits the socket fd.
+type scout_bip_ap_socket, file_type;
+allow init scout_bip_ap_socket:sock_file { create setattr unlink };
+
+# exFAT checks use the removable card's kernel partition offset.
+allow fsck_untrusted sysfs_devices_block:dir search;
+allow fsck_untrusted sysfs_devices_block:dir { open read search };
+allow fsck_untrusted sysfs_devices_block:file { open read };
+get_prop(platform_app, vendor_mot_dolby_prop)

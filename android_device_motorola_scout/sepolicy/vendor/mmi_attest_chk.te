@@ -1,0 +1,10 @@
+type mmi_attest_chk, domain;
+type mmi_attest_chk_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(mmi_attest_chk)
+
+allow mmi_attest_chk { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+set_prop(mmi_attest_chk, vendor_mot_init_prop)
+r_dir_file(mmi_attest_chk, vendor_configs_file)
+allow mmi_attest_chk kmsg_device:chr_file rw_file_perms;

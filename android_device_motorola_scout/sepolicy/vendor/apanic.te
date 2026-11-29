@@ -1,0 +1,15 @@
+type apanic, domain;
+type apanic_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(apanic)
+
+allow apanic { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+allow apanic self:capability { chown fsetid setgid setuid };
+allow apanic kernel:system syslog_read;
+allow apanic block_device:dir search;
+allow apanic expdb_block_device:blk_file r_file_perms;
+allow apanic { panic_data_file vendor_dropbox_data_file pstorefs }:dir rw_dir_perms;
+allow apanic { panic_data_file vendor_dropbox_data_file pstorefs }:file create_file_perms;
+set_prop(apanic, vendor_mot_init_prop)
+get_prop(apanic, vendor_mot_boot_prop)

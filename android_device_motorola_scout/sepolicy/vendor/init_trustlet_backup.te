@@ -1,0 +1,12 @@
+type init_trustlet_backup, domain;
+type init_trustlet_backup_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(init_trustlet_backup)
+
+allow init_trustlet_backup { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+set_prop(init_trustlet_backup, vendor_mot_tl_bak_prop)
+allow init_trustlet_backup kmsg_device:chr_file rw_file_perms;
+allow init_trustlet_backup mnt_vendor_file:dir search;
+allow init_trustlet_backup mnt_vendor_trustlet_file:dir create_dir_perms;
+allow init_trustlet_backup mnt_vendor_trustlet_file:file create_file_perms;

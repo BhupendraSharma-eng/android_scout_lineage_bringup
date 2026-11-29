@@ -43,3 +43,49 @@
 /vendor/bin/hw/tsa_hdcp_service-service u:object_r:tsa_hal_hdcp_exec:s0
 # Battery health first-use date kept on persist
 /mnt/vendor/persist/batt_health(/.*)? u:object_r:vendor_persist_batt_health_file:s0
+
+# Dolby DMS persistent state
+/data/vendor/dolby(/.*)? u:object_r:vendor_dolby_file:s0
+
+# Ported stock vendor script/helper domains
+/vendor/bin/init\.mmi\.modem-rfs\.sh u:object_r:mmi_modem-rfs_exec:s0
+/vendor/bin/init\.mmi\.shutdown\.sh u:object_r:mmi_shutdown_exec:s0
+/vendor/bin/init\.mmi\.boot\.sh u:object_r:mmi_boot_exec:s0
+/vendor/bin/init\.mmi\.touch\.sh u:object_r:init_touch_exec:s0
+/vendor/bin/init\.mmi\.usb\.sh u:object_r:init_usb_exec:s0
+/vendor/bin/init\.oem\.hw\.sh u:object_r:init_hw_exec:s0
+/vendor/bin/move_thermal_config\.sh u:object_r:move_thermal_config_exec:s0
+/vendor/bin/init\.mmi\.block_perm\.sh u:object_r:init_block_perm_exec:s0
+/vendor/bin/init\.oem\.fingerprint2\.sh u:object_r:init_fingerprint_exec:s0
+/vendor/bin/init\.mmi\.backup\.trustlet\.sh u:object_r:init_trustlet_backup_exec:s0
+/vendor/bin/hardware_revisions\.sh u:object_r:hardware_rev_exec:s0
+/vendor/bin/EEReport u:object_r:EEReport_exec:s0
+/vendor/bin/mbm_spy u:object_r:mbm_spy_exec:s0
+/vendor/bin/init\.mmi\.cap\.sh u:object_r:init_capsensor_exec:s0
+/vendor/bin/init\.mmi\.clean_mbrain\.sh u:object_r:mmi_clean_mbrain_exec:s0
+/vendor/bin/init\.mmi\.attest_model\.sh u:object_r:mmi_attest_chk_exec:s0
+/vendor/bin/init\.mmi\.nxp_se_updater\.sh u:object_r:init_nxp_se_updater_exec:s0
+/vendor/bin/nxpnfcinfo u:object_r:vendor_nxpnfcinfo_exec:s0
+/vendor/bin/apanic_mtk\.sh u:object_r:apanic_exec:s0
+/vendor/bin/aee_exp\.sh u:object_r:apanic_exec:s0
+/vendor/bin/apanic_copy\.sh u:object_r:apanic_exec:s0
+/vendor/bin/utag_spy u:object_r:utag_spy_exec:s0
+/vendor/bin/charge_only_mode u:object_r:charge_only_exec:s0
+/data/vendor/dontpanic(/.*)? u:object_r:panic_data_file:s0
+/data/vendor/dropbox-add(/.*)? u:object_r:vendor_dropbox_data_file:s0
+/data/vendor/hardware_revisions(/.*)? u:object_r:hwrev_data_file:s0
+/data/vendor/chargeonly(/.*)? u:object_r:chargeonly_data_file:s0
+/mnt/vendor/persist/factory(/.*)? u:object_r:persist_factory_file:s0
+/mnt/vendor/persist/ese(_update)?(/.*)? u:object_r:persist_ese_data_file:s0
+/dev/block/(bootdevice/)?by-name/utags(Backup)? u:object_r:utags_block_device:s0
+/dev/block/(bootdevice/)?by-name/cid u:object_r:cid_block_device:s0
+/mnt/vendor/persist/sensors(/.*)? u:object_r:scout_als_data_file:s0
+/mnt/vendor/persist/goodix(/.*)? u:object_r:persist_fps_file:s0
+/data/vendor/\.fps(/.*)? u:object_r:scout_fps_data_file:s0
+/data/vendor/touchrec(/.*)? u:object_r:scout_touchrec_data_file:s0
+/dev/socket/frs_socket u:object_r:scout_frs_socket:s0
+/dev/block/(bootdevice/)?by-name/prodpersist u:object_r:scout_product_persist_block_device:s0
+/dev/block/bootdevice/by-name/persist2 u:object_r:scout_product_persist_block_device:s0
+/mnt/product/persist -d u:object_r:scout_product_persist_mount:s0
+/vendor/bin/frs u:object_r:thermal_core_exec:s0
+/dev/socket/vendor\.bip_ap u:object_r:scout_bip_ap_socket:s0

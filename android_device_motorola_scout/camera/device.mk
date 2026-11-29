@@ -22,7 +22,7 @@ PRODUCT_COPY_FILES += \
 # Keep each key defined once. These are the full stock scout values.
 PRODUCT_VENDOR_PROPERTIES += \
     persist.vendor.camera.expose.aux=1 \
-    vendor.camera.aux.packagelist=com.motorola.camera3,com.motorola.camera5,com.motorola.motocit \
+    vendor.camera.aux.packagelist=com.motorola.camera3,com.motorola.camera5,com.motorola.motocit,org.lineageos.aperture \
     vendor.camera.aux.packagelist2=com.motorola.ccc,com.android.settings,com.motorola.motointelligence
 PRODUCT_SYSTEM_EXT_PROPERTIES += \
     ro.camera.cfa.packagelist=com.motorola.camera3,com.motorola.camera5,com.motorola.coresettingsext,com.motorola.actions

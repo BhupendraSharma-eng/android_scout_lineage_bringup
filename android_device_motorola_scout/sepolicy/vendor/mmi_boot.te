@@ -1,0 +1,21 @@
+type mmi_boot, domain;
+type mmi_boot_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(mmi_boot)
+
+allow mmi_boot { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+
+set_prop(mmi_boot, vendor_mot_init_prop)
+set_prop(mmi_boot, vendor_mot_hw_prop)
+set_prop(mmi_boot, vendor_mot_hw_boardversion_prop)
+set_prop(mmi_boot, vendor_mot_boot_prop)
+allow mmi_boot block_device:dir search;
+allow mmi_boot utags_block_device:blk_file rw_file_perms;
+allow mmi_boot mnt_vendor_file:dir search;
+r_dir_file(mmi_boot, persist_data_file)
+r_dir_file(mmi_boot, persist_factory_file)
+allow mmi_boot persist_factory_file:file rw_file_perms;
+allow mmi_boot proc_hwconf:dir search;
+allow mmi_boot proc_hwconf:file rw_file_perms;
+allow mmi_boot { proc_cmdline proc_bootinfo }:file r_file_perms;
+allow mmi_boot kmsg_device:chr_file rw_file_perms;

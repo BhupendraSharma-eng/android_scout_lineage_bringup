@@ -1,0 +1,7 @@
+type utag_spy, domain;
+type utag_spy_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(utag_spy)
+
+allow utag_spy proc_hwconf:dir search;
+allow utag_spy proc_hwconf:file rw_file_perms;

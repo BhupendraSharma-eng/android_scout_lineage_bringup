@@ -1,0 +1,20 @@
+--- a/audio_effects.xml
++++ b/audio_effects.xml
+@@ -26,7 +26,7 @@
+         <library name="dap" path="libswdap.so"/>
+         <library name="dvl" path="libdlbvol.so"/>
+         <!--DOLBY SPATIALIZER-->
+-        <library name="spatializer" path="libswspatializer.so"/>
++        <library name="spatializer" path="libspatializer.so"/>
+         <!--DOLBY GAME-->
+         <library name="gamedap" path="libswgamedap.so"/>
+
+@@ -78,7 +78,7 @@
+         <effect name="dlb_system_listener" library="dvl" uuid="874db4d8-051d-4b7b-bd95-a3bebc837e9e"/>
+         <effect name="dlb_notification_listener" library="dvl" uuid="1f0091e3-6ad8-40fe-9b09-5948f9a26e7e"/>
+         <!--DOLBY SPATIALIZER-->
+-        <effect name="spatializer" library="spatializer" uuid="ccd4cf09-a79d-46c2-9aae-06a1698d6c8f"/>
++        <effect name="spatializer" library="spatializer" uuid="58151b10-6ae5-11ed-a1eb-0242ac120002"/>
+         <!--DOLBY GAME-->
+         <effect name="gamedap" library="gamedap" uuid="3783c334-d3a0-4d13-874f-0032e5fb80e2"/>
+         <!--DOLBY END-->

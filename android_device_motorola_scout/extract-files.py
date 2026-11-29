@@ -45,6 +45,12 @@ lib_fixups: lib_fixups_user_type = {
 # Stock libraries whose names collide with AOSP modules are shipped renamed
 # (see proprietary-files.txt); every user found via ELF NEEDED is patched here.
 blob_fixups: blob_fixups_user_type = {
+    'vendor/etc/audio_effects.xml': blob_fixup()
+        .patch_file('patches/dolby-headtracking/audio_effects.xml.patch'),
+    'vendor/etc/bluetooth_audio_policy_configuration.xml': blob_fixup()
+        .patch_file('patches/dolby-headtracking/bluetooth_audio_policy_configuration.xml.patch'),
+    'vendor/etc/sensors/hals.conf': blob_fixup()
+        .patch_file('patches/dolby-headtracking/hals.conf.patch'),
     # camera.common V2 is an unfrozen development version in source; V1 is the frozen one (as lyriq)
     'vendor/lib64/mt6878/libmtkcam_hal_aidl_common.so': blob_fixup()
         .replace_needed('android.hardware.camera.common-V2-ndk.so', 'android.hardware.camera.common-V1-ndk.so'),

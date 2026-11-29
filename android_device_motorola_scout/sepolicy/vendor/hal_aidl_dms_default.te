@@ -8,3 +8,15 @@ init_daemon_domain(hal_aidl_dms_default)
 hal_server_domain(hal_aidl_dms_default, hal_aidl_dms)
 binder_use(hal_aidl_dms_default)
 hal_attribute_service(hal_aidl_dms, hal_aidl_dms_service)
+
+# Clients, as in the stock scout policy: DaxService (platform_app), the audio HALs and the
+# Dolby codec2 service. Profile changes and effect callbacks go both ways over binder.
+hal_client_domain(platform_app, hal_aidl_dms)
+hal_client_domain(hal_audio_default, hal_aidl_dms)
+hal_client_domain(mediacodec, hal_aidl_dms)
+
+# Persistent Dolby state
+type vendor_dolby_file, file_type, data_file_type;
+allow hal_aidl_dms_default vendor_dolby_file:dir create_dir_perms;
+allow hal_aidl_dms_default vendor_dolby_file:file create_file_perms;
+binder_call(hal_aidl_dms_client, hal_aidl_dms_server)
