@@ -1,11 +1,13 @@
-From f5d7fc95959a48ecb391cce871bc0ad682d9ecfc Mon Sep 17 00:00:00 2001
+From 0e810c097b4925dc8a6a9383aec61f138196dc4d Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 15:02:05 +0530
 Subject: [PATCH] AudioFlinger: forward routed A2DP head pose to Dolby DAP
 
 Gate the worker on a scout property and DaxService head tracking mode. Match the dynamic tracker to the routed headset UUID and serialize the legacy commands with DAP processing without acquiring a client effect handle.
+
+Change-Id: I855bd2d5ebec529ae82ae6fcb196b374efe86158
 ---
- services/audioflinger/Android.bp           |   8 +
+ services/audioflinger/Android.bp           |  10 +
  services/audioflinger/AudioFlinger.cpp     |  43 ++++
  services/audioflinger/AudioFlinger.h       |   4 +
  services/audioflinger/DapPoseForwarder.cpp | 231 +++++++++++++++++++++
@@ -13,12 +15,12 @@ Gate the worker on a scout property and DaxService head tracking mode. Match the
  services/audioflinger/Effects.cpp          |  61 ++++++
  services/audioflinger/Effects.h            |   5 +
  services/audioflinger/IAfEffect.h          |   4 +
- 8 files changed, 414 insertions(+)
+ 8 files changed, 416 insertions(+)
  create mode 100644 services/audioflinger/DapPoseForwarder.cpp
  create mode 100644 services/audioflinger/DapPoseForwarder.h
 
 diff --git a/services/audioflinger/Android.bp b/services/audioflinger/Android.bp
-index 5dd33e5..70f53f5 100644
+index 5dd33e5..2e308bd 100644
 --- a/services/audioflinger/Android.bp
 +++ b/services/audioflinger/Android.bp
 @@ -197,9 +197,17 @@ cc_library {
@@ -39,8 +41,17 @@ index 5dd33e5..70f53f5 100644
          "DeviceEffectManager.cpp",
          "Effects.cpp",
          "MelReporter.cpp",
+@@ -252,6 +260,8 @@ cc_library {
+         "-Wall",
+         "-Werror",
+         "-fvisibility=hidden",
++        // Eigen (pulled in through libheadtracking for DapPoseForwarder) trips this warning.
++        "-Wno-used-but-marked-unused",
+     ],
+     sanitize: {
+         integer_overflow: true,
 diff --git a/services/audioflinger/AudioFlinger.cpp b/services/audioflinger/AudioFlinger.cpp
-index b37dc6f..767fec9 100644
+index b37dc6f..9489391 100644
 --- a/services/audioflinger/AudioFlinger.cpp
 +++ b/services/audioflinger/AudioFlinger.cpp
 @@ -359,6 +359,11 @@ void AudioFlinger::onFirstRef()
@@ -71,7 +82,7 @@ index b37dc6f..767fec9 100644
 +        if (thread->inStandby() || thread->isSuspended()) continue;
 +        const auto& devices = thread->outDeviceTypeAddrs();
 +        if (devices.size() != 1 || !audio_is_a2dp_out_device(devices.front().mType)
-+                || devices.front().mAddress.empty()) {
++                || devices.front().getAddress()[0] == '\0') {
 +            continue;
 +        }
 +        const auto chain = thread->getEffectChain_l(AUDIO_SESSION_OUTPUT_MIX);
@@ -90,7 +101,7 @@ index b37dc6f..767fec9 100644
 +        // A shared DAP controller cannot unambiguously follow two independently routed mixers.
 +        if (target) return std::nullopt;
 +        target = DapPoseForwarder::Target{
-+                output, devices.front().mAddress, effect, effect->getCallback()};
++                output, std::string(devices.front().getAddress()), effect, effect->getCallback()};
 +    }
 +    return target;
 +}
@@ -563,8 +574,6 @@ index 7163897..8e358cd 100644
      static sp<IAfEffectModule> create(
              const sp<EffectCallbackInterface>& callback,
              effect_descriptor_t *desc,
-
-base-commit: 965b3f762126a6a9ee6ac7c93063ed5fb1e82337
 -- 
-2.56.1
+2.43.0
 

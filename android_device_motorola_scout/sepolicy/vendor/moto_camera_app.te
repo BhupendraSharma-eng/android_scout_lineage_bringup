@@ -4,5 +4,7 @@
 hal_client_domain(moto_camera_app, hal_power)
 
 # MediaTek ISP service uses the platform camera AIDL label and the MTK BGS HIDL label.
-hal_client_domain(moto_camera_app, hal_camera)
+# Client of the MTK ISP camera AIDL only. hal_client_domain() would also add the app to
+# hal_camera in recovery (passthrough), which carries camera/video device access apps may not have.
+typeattribute moto_camera_app hal_camera_client;
 hal_client_domain(moto_camera_app, hal_mtk_bgs)
