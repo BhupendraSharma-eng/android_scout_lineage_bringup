@@ -56,6 +56,19 @@ BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilts/dtbo.img
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES := $(wildcard $(DEVICE_PATH)/prebuilts/modules/vendor_ramdisk/*.ko)
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES_LOAD := $(strip $(shell cat $(DEVICE_PATH)/modules.load.vendor_ramdisk))
 BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD := $(strip $(shell cat $(DEVICE_PATH)/modules.load.vendor_ramdisk_recovery))
+
+# Keep recovery touch modules in their own directory so their depmod files do
+# not replace the platform metadata when the bootloader combines the fragments.
+BOARD_KERNEL_MODULE_DIRS += scout-touch
+BOARD_DO_NOT_STRIP_RECOVERY_MODULES := true
+scout_touch_load := $(strip $(shell cat $(DEVICE_PATH)/modules.load.recovery.touch))
+scout_touch_platform_overlap := $(filter $(notdir $(BOARD_VENDOR_RAMDISK_KERNEL_MODULES)),$(scout_touch_load))
+ifneq ($(scout_touch_platform_overlap),)
+$(error Scout recovery touch modules already present in platform ramdisk: $(scout_touch_platform_overlap))
+endif
+BOARD_RECOVERY_KERNEL_MODULES_LOAD_scout-touch := $(scout_touch_load)
+BOARD_RECOVERY_KERNEL_MODULES_scout-touch := $(addprefix $(DEVICE_PATH)/prebuilts/modules/vendor_dlkm/,$(scout_touch_load))
+
 # Second-stage modules: ship stock vendor_dlkm / system_dlkm images unchanged
 BOARD_PREBUILT_VENDOR_DLKMIMAGE := $(DEVICE_PATH)/prebuilts/vendor_dlkm.img
 BOARD_PREBUILT_SYSTEM_DLKMIMAGE := $(DEVICE_PATH)/prebuilts/system_dlkm.img

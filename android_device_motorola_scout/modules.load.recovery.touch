@@ -1,0 +1,8 @@
+mmi_relay.ko
+sensors_class.ko
+touchscreen_u_mmi.ko
+mmi_info.ko
+goodix_brl_u_mmi.ko
+focaltech_touch_v3_u_mmi.ko
+eswin_riv_u_mmi.ko
+mmi_stow.ko
