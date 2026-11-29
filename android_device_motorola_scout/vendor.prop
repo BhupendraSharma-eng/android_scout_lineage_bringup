@@ -67,3 +67,7 @@ ro.surface_flinger.enable_frame_rate_override=true
 # GPU composition and blur on the AOSP SF main thread; threaded delivers ~23% more frames
 # in launch/recents animations with blur on.
 debug.renderengine.backend=skiaglthreaded
+
+# Goodix optical FPS: the HAL (fingerprint AIDL V3) only acts on the legacy onPointerDown/Up,
+# not the *WithContext variants (needs patches/frameworks_base-fingerprint-legacy-pointer.patch)
+ro.vendor.fingerprint.legacy_pointer_events=true
