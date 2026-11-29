@@ -1,0 +1,10 @@
+hal_attribute(fdrcontrol)
+
+type hal_fdrcontrol_default, domain;
+type hal_fdrcontrol_default_exec, exec_type, vendor_file_type, file_type;
+type hal_fdrcontrol_aidl_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_fdrcontrol_default)
+hal_server_domain(hal_fdrcontrol_default, hal_fdrcontrol)
+binder_use(hal_fdrcontrol_default)
+hal_attribute_service(hal_fdrcontrol, hal_fdrcontrol_aidl_service)

@@ -1,0 +1,3 @@
+ro.vendor.dolby. u:object_r:vendor_mot_dolby_prop:s0 prefix
+persist.vendor.audio.dolby.tws_tuning u:object_r:vendor_mot_dolby_prop:s0 exact
+vendor.boostfwk.rescue.checkpoint u:object_r:vendor_mtk_boostfwk_checkpoint_prop:s0 exact

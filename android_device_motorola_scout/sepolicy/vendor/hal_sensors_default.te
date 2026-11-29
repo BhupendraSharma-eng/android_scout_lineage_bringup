@@ -1,0 +1,3 @@
+# The boot log identifies this client by its exact service lookup.
+hal_client_domain(hal_sensors_default, hal_sensorext)
+binder_call(hal_sensors_default, hal_sensorext_default)

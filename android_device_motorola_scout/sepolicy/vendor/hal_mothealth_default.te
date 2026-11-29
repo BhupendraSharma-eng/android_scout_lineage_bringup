@@ -1,0 +1,10 @@
+hal_attribute(mothealth)
+
+type hal_mothealth_default, domain;
+type hal_mothealth_default_exec, exec_type, vendor_file_type, file_type;
+type hal_mothealth_aidl_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_mothealth_default)
+hal_server_domain(hal_mothealth_default, hal_mothealth)
+binder_use(hal_mothealth_default)
+hal_attribute_service(hal_mothealth, hal_mothealth_aidl_service)

@@ -1,0 +1,10 @@
+hal_attribute(mothaptic)
+
+type hal_mothaptic_default, domain;
+type hal_mothaptic_default_exec, exec_type, vendor_file_type, file_type;
+type hal_mothaptic_aidl_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_mothaptic_default)
+hal_server_domain(hal_mothaptic_default, hal_mothaptic)
+binder_use(hal_mothaptic_default)
+hal_attribute_service(hal_mothaptic, hal_mothaptic_aidl_service)

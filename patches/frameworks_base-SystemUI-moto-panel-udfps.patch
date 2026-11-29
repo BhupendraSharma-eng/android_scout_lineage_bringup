@@ -1,0 +1,324 @@
+From 9677799b59822a8afd60db0d078e81e2dbd50f30 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sun, 29 Nov 2026 09:51:20 +0530
+Subject: [PATCH] SystemUI: support Motorola panel illumination for optical
+ UDFPS
+
+---
+ .../SystemUI/res/values/moto_panel_udfps.xml  |   5 +
+ .../biometrics/MotoPanelUdfpsDisplayMode.java | 128 ++++++++++++++++++
+ .../systemui/biometrics/UdfpsController.java  |  69 ++++++++--
+ .../biometrics/ui/view/UdfpsTouchOverlay.kt   |   6 +
+ 4 files changed, 196 insertions(+), 12 deletions(-)
+ create mode 100644 packages/SystemUI/res/values/moto_panel_udfps.xml
+ create mode 100644 packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java
+
+diff --git a/packages/SystemUI/res/values/moto_panel_udfps.xml b/packages/SystemUI/res/values/moto_panel_udfps.xml
+new file mode 100644
+index 0000000..9cd0f5d
+--- /dev/null
++++ b/packages/SystemUI/res/values/moto_panel_udfps.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <bool name="config_udfpsMotoPanelMode">false</bool>
++    <integer name="config_udfpsMotoPointerDownDelayMs">0</integer>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java b/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java
+new file mode 100644
+index 0000000..d9ebc18
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/MotoPanelUdfpsDisplayMode.java
+@@ -0,0 +1,128 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.biometrics;
++
++import android.annotation.Nullable;
++import android.os.Handler;
++import android.os.IBinder;
++import android.os.Looper;
++import android.os.Parcel;
++import android.os.RemoteException;
++import android.os.ServiceManager;
++import android.util.Log;
++
++import java.util.concurrent.Executor;
++import java.util.concurrent.Executors;
++
++/** Local illumination for Motorola panels that expose the V1 display panel HAL. */
++public final class MotoPanelUdfpsDisplayMode implements UdfpsDisplayModeProvider {
++    private static final String TAG = "MotoPanelUdfps";
++    private static final String DESCRIPTOR = "com.motorola.hardware.display.panel.IDisplayPanel";
++    private static final String SERVICE = DESCRIPTOR + "/default";
++    private static final int SET_MODE = IBinder.FIRST_CALL_TRANSACTION + 4;
++    private static final int MODE_NORMAL = 0;
++    private static final int MODE_FOD = 4;
++
++    private final UdfpsDisplayModeProvider mRefreshRate;
++    private final int mPointerDownDelayMs;
++    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
++    private final Executor mPanelExecutor = Executors.newSingleThreadExecutor(
++            task -> new Thread(task, TAG));
++
++    // Written on main. The worker uses it to skip enables cancelled before they started.
++    private volatile Object mRequest;
++    // Accessed only by the panel worker.
++    private boolean mRestoreNeeded;
++
++    MotoPanelUdfpsDisplayMode(UdfpsDisplayModeProvider refreshRate, int pointerDownDelayMs) {
++        mRefreshRate = refreshRate;
++        mPointerDownDelayMs = pointerDownDelayMs;
++    }
++
++    @Override
++    public void enable(@Nullable Runnable onEnabled) {
++        if (mRequest != null) {
++            return;
++        }
++        final Object request = new Object();
++        mRequest = request;
++        mRefreshRate.enable(() -> mPanelExecutor.execute(() -> {
++            if (mRequest != request) {
++                return;
++            }
++            mRestoreNeeded = true;
++            if (setMode(MODE_FOD)) {
++                mMainHandler.postDelayed(() -> {
++                    if (mRequest == request && onEnabled != null) {
++                        onEnabled.run();
++                    }
++                }, mPointerDownDelayMs);
++            } else {
++                restoreMode();
++                mMainHandler.post(() -> {
++                    if (mRequest == request) {
++                        disable(null);
++                    }
++                });
++            }
++        }));
++    }
++
++    @Override
++    public void disable(@Nullable Runnable onDisabled) {
++        final boolean wasRequested = mRequest != null;
++        mRequest = null;
++        mPanelExecutor.execute(() -> {
++            if (restoreMode() && onDisabled != null) {
++                mMainHandler.post(onDisabled);
++            }
++        });
++        if (wasRequested) {
++            mRefreshRate.disable(() -> {});
++        }
++    }
++
++    private boolean restoreMode() {
++        if (mRestoreNeeded && setMode(MODE_NORMAL)) {
++            mRestoreNeeded = false;
++        }
++        return !mRestoreNeeded;
++    }
++
++    // V1 wire signature: int setMode(in PanelMode mode). PanelMode is backed by int32.
++    private static boolean setMode(int mode) {
++        try {
++            final IBinder panel = ServiceManager.checkService(SERVICE);
++            if (panel == null) {
++                throw new RemoteException("Missing service " + SERVICE);
++            }
++            final Parcel data = Parcel.obtain(panel);
++            final Parcel reply = Parcel.obtain();
++            try {
++                data.writeInterfaceToken(DESCRIPTOR);
++                data.writeInt(mode);
++                if (!panel.transact(SET_MODE, data, reply, 0)) {
++                    throw new RemoteException("Unsupported setMode transaction");
++                }
++                reply.readException();
++                if (reply.dataAvail() < Integer.BYTES) {
++                    throw new RemoteException("Missing setMode result");
++                }
++                final int result = reply.readInt();
++                if (result != 0) {
++                    Log.e(TAG, "setMode(" + mode + ") returned " + result);
++                    return false;
++                }
++                Log.d(TAG, "setMode(" + mode + ") acknowledged");
++                return true;
++            } finally {
++                reply.recycle();
++                data.recycle();
++            }
++        } catch (RemoteException | RuntimeException e) {
++            Log.e(TAG, "setMode(" + mode + ") failed", e);
++            return false;
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+index f189327..dbfc52d 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+@@ -230,6 +230,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+     private boolean mScreenOn;
+     private Runnable mAodInterruptRunnable;
+     private boolean mOnFingerDown;
++    private boolean mPanelPointerDownSent;
+     private boolean mAttemptedToDismissKeyguard;
+     private final Set<Callback> mCallbacks = new HashSet<>();
+ 
+@@ -264,6 +265,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         @Override
+         public void onScreenTurnedOff() {
+             mScreenOn = false;
++            if (usesMotoPanelIllumination() && mOnFingerDown && mOverlay != null) {
++                onFingerUp(mOverlay.getRequestId(), mOverlay.getTouchOverlay());
++            }
+         }
+     };
+ 
+@@ -481,7 +485,18 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+     }
+ 
+     public void setUdfpsDisplayMode(@NonNull UdfpsDisplayModeProvider udfpsDisplayMode) {
+-        mUdfpsDisplayMode = udfpsDisplayMode;
++        final var resources = mContext.getResources();
++        if (resources.getBoolean(com.android.systemui.res.R.bool.config_udfpsMotoPanelMode)) {
++            mUdfpsDisplayMode = new MotoPanelUdfpsDisplayMode(udfpsDisplayMode,
++                    resources.getInteger(
++                            com.android.systemui.res.R.integer.config_udfpsMotoPointerDownDelayMs));
++        } else {
++            mUdfpsDisplayMode = udfpsDisplayMode;
++        }
++    }
++
++    private boolean usesMotoPanelIllumination() {
++        return mUdfpsDisplayMode instanceof MotoPanelUdfpsDisplayMode && isOptical();
+     }
+ 
+     private final BroadcastReceiver mBroadcastReceiver = new BroadcastReceiver() {
+@@ -591,6 +606,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             // It's possible on some devices to get duplicate touches from both doze and the
+             // normal touch listener. Don't reset the down in this case to avoid duplicate downs
+             if (!mIsAodInterruptActive) {
++                if (usesMotoPanelIllumination() && mOnFingerDown) {
++                    onFingerUp(requestId, mOverlay.getTouchOverlay());
++                }
+                 mOnFingerDown = false;
+             }
+         }
+@@ -909,6 +927,9 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             return;
+         }
+         if (udfpsView.isDisplayConfigured()) {
++            if (usesMotoPanelIllumination() && !mPanelPointerDownSent) {
++                mLatencyTracker.onActionCancel(ACTION_UDFPS_ILLUMINATE);
++            }
+             udfpsView.unconfigureDisplay();
+         }
+     }
+@@ -1093,6 +1114,12 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+                     + " current: " + mOverlay.getRequestId());
+             return;
+         }
++        final UdfpsControllerOverlay overlay = mOverlay;
++        final View view = overlay.getTouchOverlay();
++        final boolean useMotoPanel = usesMotoPanelIllumination();
++        if (useMotoPanel && (!mScreenOn || isAod || !(view instanceof UdfpsTouchOverlay))) {
++            return;
++        }
+         if (isOptical()) {
+             mLatencyTracker.onActionStart(ACTION_UDFPS_ILLUMINATE);
+         }
+@@ -1111,16 +1138,31 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+             mDeviceEntryFaceAuthInteractor.onUdfpsSensorTouched();
+         }
+         mOnFingerDown = true;
+-        mFingerprintManager.onPointerDown(requestId, mSensorProps.sensorId, pointerId, x, y,
+-                minor, major, orientation, time, gestureStart, isAod);
+-        Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
+-
+-        final View view = mOverlay.getTouchOverlay();
+-        if (isOptical() && view instanceof UdfpsTouchOverlay udfpsView) {
+-            if (mIgnoreRefreshRate) {
++        final int sensorId = mSensorProps.sensorId;
++        if (useMotoPanel) {
++            final UdfpsTouchOverlay udfpsView = (UdfpsTouchOverlay) view;
++            udfpsView.configureDisplay(() -> {
++                if (!mOnFingerDown || mOverlay != overlay || !mScreenOn
++                        || mSensorProps.sensorId != sensorId) {
++                    return;
++                }
++                mPanelPointerDownSent = true;
++                Log.d(TAG, "Dispatching pointer-down after panel illumination");
++                mFingerprintManager.onPointerDown(requestId, sensorId, pointerId, x, y,
++                        minor, major, orientation, time, gestureStart, isAod);
++                Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
+                 dispatchOnUiReady(requestId);
+-            } else {
+-                udfpsView.configureDisplay(() -> dispatchOnUiReady(requestId));
++            });
++        } else {
++            mFingerprintManager.onPointerDown(requestId, sensorId, pointerId, x, y,
++                    minor, major, orientation, time, gestureStart, isAod);
++            Trace.endAsyncSection("UdfpsController.e2e.onPointerDown", 0);
++            if (isOptical() && view instanceof UdfpsTouchOverlay udfpsView) {
++                if (mIgnoreRefreshRate) {
++                    dispatchOnUiReady(requestId);
++                } else {
++                    udfpsView.configureDisplay(() -> dispatchOnUiReady(requestId));
++                }
+             }
+         }
+ 
+@@ -1162,8 +1204,10 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mActivePointerId = MotionEvent.INVALID_POINTER_ID;
+         mAcquiredReceived = false;
+         if (mOnFingerDown) {
+-            mFingerprintManager.onPointerUp(requestId, mSensorProps.sensorId, pointerId, x,
+-                    y, minor, major, orientation, time, gestureStart, isAod);
++            if (!usesMotoPanelIllumination() || mPanelPointerDownSent) {
++                mFingerprintManager.onPointerUp(requestId, mSensorProps.sensorId, pointerId, x,
++                        y, minor, major, orientation, time, gestureStart, isAod);
++            }
+             if (isOptical()) {
+                 for (Callback cb : mCallbacks) {
+                     cb.onFingerUp();
+@@ -1172,6 +1216,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         }
+         mOnFingerDown = false;
+         unconfigureDisplay(view);
++        mPanelPointerDownSent = false;
+         cancelAodSendFingerUpAction();
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+index a7c9ffd..c8e05c0 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/ui/view/UdfpsTouchOverlay.kt
+@@ -21,6 +21,7 @@ import android.graphics.RectF
+ import android.util.AttributeSet
+ import android.view.Surface
+ import android.widget.FrameLayout
++import com.android.systemui.biometrics.MotoPanelUdfpsDisplayMode
+ import com.android.systemui.biometrics.UdfpsDisplayModeProvider
+ import com.android.systemui.biometrics.UdfpsSurfaceView
+ import com.android.systemui.res.R
+@@ -51,6 +52,11 @@ class UdfpsTouchOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(co
+ 
+     fun configureDisplay(onDisplayConfigured: Runnable) {
+         isDisplayConfigured = true
++        val provider = udfpsDisplayMode
++        if (provider is MotoPanelUdfpsDisplayMode) {
++            provider.enable(onDisplayConfigured)
++            return
++        }
+         val gView = ghbmView
+         if (gView != null) {
+             gView.setGhbmIlluminationListener(this::doIlluminate)
+-- 
+2.56.1
+

@@ -180,6 +180,7 @@ TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
 
 # SELinux (MediaTek vendor policy shared with other Lineage MTK devices)
 include device/mediatek/sepolicy_vndr/SEPolicy.mk
+BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 
 # Wi-Fi (MediaTek connsys, same configuration as other Lineage MTK devices)
 BOARD_WLAN_DEVICE := MediaTek

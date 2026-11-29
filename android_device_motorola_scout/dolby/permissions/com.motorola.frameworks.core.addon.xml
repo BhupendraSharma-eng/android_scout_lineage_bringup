@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<permissions>
+    <library name="com.motorola.frameworks.core.addon" file="/system_ext/framework/com.motorola.frameworks.core.addon.jar" />
+</permissions>

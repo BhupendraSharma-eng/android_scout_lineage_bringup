@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- optical UDFPS: illuminate through Moto IDisplayPanel.setMode(HIGH_BRIGHT_FOD) -->
+    <bool name="config_udfpsMotoPanelMode">true</bool>
+    <bool name="config_udfpsFrameworkDimming">false</bool>
+</resources>

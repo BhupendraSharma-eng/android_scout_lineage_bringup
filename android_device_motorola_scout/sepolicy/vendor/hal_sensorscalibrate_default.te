@@ -1,0 +1,10 @@
+hal_attribute(sensorscalibrate)
+
+type hal_sensorscalibrate_default, domain;
+type hal_sensorscalibrate_default_exec, exec_type, vendor_file_type, file_type;
+type hal_sensorscalibrate_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_sensorscalibrate_default)
+hal_server_domain(hal_sensorscalibrate_default, hal_sensorscalibrate)
+binder_use(hal_sensorscalibrate_default)
+hal_attribute_service(hal_sensorscalibrate, hal_sensorscalibrate_service)

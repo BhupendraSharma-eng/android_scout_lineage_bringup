@@ -1,0 +1,38 @@
+# Motorola AIDL and HIDL HAL executables
+/vendor/bin/hw/com\.motorola\.hardware\.display\.panel-service u:object_r:hal_moto_panel_default_exec:s0
+/vendor/bin/hw/com\.motorola\.hardware\.display\.touch-service u:object_r:hal_mottouch_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.fdr-service u:object_r:hal_fdrcontrol_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.haptic-service u:object_r:hal_mothaptic_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.health-service u:object_r:hal_mothealth_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.health\.storage-service u:object_r:hal_health_storage_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.input@1\.1-service u:object_r:hal_motinput_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.rpmb-service u:object_r:hal_rpmb_moto_exec:s0
+/vendor/bin/hw/motorola\.hardware\.sarwifi-srv u:object_r:hal_motsarwifi_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.sensorext-service u:object_r:hal_sensorext_default_exec:s0
+/vendor/bin/hw/motorola\.hardware\.sensorscalibrate-service u:object_r:hal_sensorscalibrate_default_exec:s0
+
+# Biometrics, audio and alarm
+/vendor/bin/hw/android\.hardware\.biometrics\.face-service\.face-isv u:object_r:hal_biometric_face_exec:s0
+/vendor/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.goodix u:object_r:hal_fingerprint_default_exec:s0
+/vendor/bin/hw/vendor\.dolby\.dms\.service u:object_r:hal_aidl_dms_default_exec:s0
+/vendor/bin/hw/vendor\.dolby\.media\.c2@1\.0-service u:object_r:mediacodec_exec:s0
+/vendor/bin/hw/vendor\.zuialarm\.hardware\.alarm-service u:object_r:hal_alarm_zui_default_exec:s0
+
+# Extraction destinations for renamed stock binaries
+/vendor/bin/hw/android\.hardware\.thermal-service\.mediatek-stock u:object_r:hal_thermal_default_exec:s0
+/vendor/bin/hw/android\.hardware\.vibrator-service\.mediatek-richtap u:object_r:hal_vibrator_default_exec:s0
+
+# Native helpers
+/vendor/bin/batt_health u:object_r:batt_health_exec:s0
+/vendor/bin/capsense_reset u:object_r:capsense_reset_exec:s0
+/vendor/bin/mot_vsync_psd u:object_r:motpsd_exec:s0
+
+# Calibration and Trustonic mount
+/mnt/vendor/persist/display(/.*)? u:object_r:persist_display_file:s0
+/mnt/vendor/persist/factory/audio(/.*)? u:object_r:persist_smartpacali_data_file:s0
+/mnt/vendor/tzapp(/.*)? u:object_r:mnt_vendor_trustlet_file:s0
+
+# Fingerprint calibration and the hardware-status cache
+/mnt/vendor/persist/fps(/.*)? u:object_r:persist_fps_file:s0
+/data/vendor/hardware_status(/.*)? u:object_r:hwstatus_data_file:s0
+/vendor/bin/hardware_status\.sh u:object_r:hardware_status_exec:s0

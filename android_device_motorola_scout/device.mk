@@ -234,4 +234,15 @@ PRODUCT_PACKAGES += \
     wlan_assistant
 
 # Inherit the proprietary files
+# Dolby Atmos DAX3
+PRODUCT_COPY_FILES += \
+    $(DEVICE_PATH)/dolby/permissions/com.motorola.frameworks.core.addon.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.frameworks.core.addon.xml \
+    $(DEVICE_PATH)/dolby/permissions/moto-checkin.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto-checkin.xml \
+    $(DEVICE_PATH)/dolby/permissions/moto-core_services.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto-core_services.xml \
+    $(DEVICE_PATH)/dolby/permissions/moto-settings.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto-settings.xml \
+    $(DEVICE_PATH)/dolby/permissions/motoaudioeffectsdk.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/motoaudioeffectsdk.xml \
+    $(DEVICE_PATH)/dolby/permissions/privapp-permissions-com.dolby.daxservice.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/privapp-permissions-com.dolby.daxservice.xml \
+    $(DEVICE_PATH)/dolby/permissions/com.motorola.dolby.dolbyui.dax3.features.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.dolby.dolbyui.dax3.features.xml \
+    $(DEVICE_PATH)/dolby/sysconfig/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml
+
 $(call inherit-product, vendor/motorola/scout/scout-vendor.mk)

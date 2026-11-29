@@ -1,0 +1,14 @@
+hal_attribute(moto_panel)
+
+type hal_moto_panel_default, domain;
+type hal_moto_panel_default_exec, exec_type, vendor_file_type, file_type;
+type hal_moto_panel_aidl_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_moto_panel_default)
+hal_server_domain(hal_moto_panel_default, hal_moto_panel)
+binder_use(hal_moto_panel_default)
+hal_attribute_service(hal_moto_panel, hal_moto_panel_aidl_service)
+
+# SystemUI (platform_app) drives FOD illumination for the optical UDFPS
+allow platform_app hal_moto_panel_aidl_service:service_manager find;
+binder_call(platform_app, hal_moto_panel_default)

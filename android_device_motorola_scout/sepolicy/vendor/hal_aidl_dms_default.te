@@ -1,0 +1,10 @@
+hal_attribute(aidl_dms)
+
+type hal_aidl_dms_default, domain;
+type hal_aidl_dms_default_exec, exec_type, vendor_file_type, file_type;
+type hal_aidl_dms_service, service_manager_type, hal_service_type;
+
+init_daemon_domain(hal_aidl_dms_default)
+hal_server_domain(hal_aidl_dms_default, hal_aidl_dms)
+binder_use(hal_aidl_dms_default)
+hal_attribute_service(hal_aidl_dms, hal_aidl_dms_service)

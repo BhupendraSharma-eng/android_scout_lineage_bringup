@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- settle time after the panel HAL acknowledges FOD mode -->
+    <integer name="config_udfpsMotoPointerDownDelayMs">20</integer>
+</resources>

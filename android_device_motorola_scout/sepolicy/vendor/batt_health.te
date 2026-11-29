@@ -1,0 +1,6 @@
+type batt_health, domain;
+type batt_health_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(batt_health)
+r_dir_file(batt_health, sysfs_batteryinfo)
+allow batt_health self:netlink_kobject_uevent_socket { bind create getattr getopt read setopt };

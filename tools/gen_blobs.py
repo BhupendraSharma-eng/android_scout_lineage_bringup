@@ -445,6 +445,18 @@ FLAG_APPEND = {
 # (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
 # indexes the converter's output with the old stride -> bad_alloc crash loop)
 FORCE_LINES = {
+    # Dolby Atmos DAX3 service, Moto Dolby UI and the Moto framework libraries it links
+    'system_ext/priv-app/daxService/daxService.apk': 'system_ext/priv-app/daxService/daxService.apk',
+    'system/app/MotoDolbyDax3/MotoDolbyDax3.apk': 'system/app/MotoDolbyDax3/MotoDolbyDax3.apk:system_ext/app/MotoDolbyDax3/MotoDolbyDax3.apk;PRESIGNED',
+    'system/framework/com.motorola.frameworks.core.addon.jar': 'system/framework/com.motorola.frameworks.core.addon.jar:system_ext/framework/com.motorola.frameworks.core.addon.jar',
+    'system/framework/moto-checkin.jar': 'system/framework/moto-checkin.jar:system_ext/framework/moto-checkin.jar',
+    'system/framework/moto-core_services.jar': 'system/framework/moto-core_services.jar:system_ext/framework/moto-core_services.jar',
+    'system/framework/moto-settings.jar': 'system/framework/moto-settings.jar:system_ext/framework/moto-settings.jar',
+    'system/framework/motoaudioeffectsdk.jar': 'system/framework/motoaudioeffectsdk.jar:system_ext/framework/motoaudioeffectsdk.jar',
+    # stock MTK perf client/ctl, dlopen'ed by touch_boost, the codec2 HAL and power HALs. The
+    # hardware/mediatek modules of the same name are ABI-incompatible stubs that nothing installs.
+    'vendor/lib64/libmtkperf_client_vendor.so': 'vendor/lib64/libmtkperf_client_vendor.so;MAKE_COPY_RULE_ONLY',
+    'vendor/lib64/libperfctl_vendor.so': 'vendor/lib64/libperfctl_vendor.so;MAKE_COPY_RULE_ONLY',
     # stock MTK BT audio module: the AOSP one opened A2DP as a software session while the stack
     # used hardware offload. Installed as audio.bluetooth.<ro.hardware> (libhardware loads it before .default).
     'vendor/lib64/hw/audio.bluetooth.default.so': 'vendor/lib64/hw/audio.bluetooth.default.so:vendor/lib64/hw/audio.bluetooth.mt6878.so;MAKE_COPY_RULE_ONLY',

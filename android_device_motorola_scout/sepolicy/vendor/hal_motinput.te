@@ -1,0 +1,10 @@
+hal_attribute(motinput)
+
+type hal_motinput_default, domain;
+type hal_motinput_default_exec, exec_type, vendor_file_type, file_type;
+type hal_motinput_hwservice, hwservice_manager_type, protected_hwservice;
+
+init_daemon_domain(hal_motinput_default)
+hal_server_domain(hal_motinput_default, hal_motinput)
+hwbinder_use(hal_motinput_default)
+hal_attribute_hwservice(hal_motinput, hal_motinput_hwservice)
