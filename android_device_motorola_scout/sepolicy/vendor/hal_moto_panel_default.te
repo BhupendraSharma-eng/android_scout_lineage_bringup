@@ -10,5 +10,6 @@ binder_use(hal_moto_panel_default)
 hal_attribute_service(hal_moto_panel, hal_moto_panel_aidl_service)
 
 # SystemUI (platform_app) drives FOD illumination for the optical UDFPS
-allow platform_app hal_moto_panel_aidl_service:service_manager find;
-binder_call(platform_app, hal_moto_panel_default)
+hal_client_domain(platform_app, hal_moto_panel)
+allow hal_moto_panel_client hal_moto_panel_aidl_service:service_manager find;
+binder_call(hal_moto_panel_client, hal_moto_panel_server)
