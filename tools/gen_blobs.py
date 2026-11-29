@@ -445,6 +445,9 @@ FLAG_APPEND = {
 # (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
 # indexes the converter's output with the old stride -> bad_alloc crash loop)
 FORCE_LINES = {
+    # stock MTK BT audio module: the AOSP one opened A2DP as a software session while the stack
+    # used hardware offload -> no audio on Bluetooth. Copy rule only: AOSP has a module of this name.
+    'vendor/lib64/hw/audio.bluetooth.default.so': 'vendor/lib64/hw/audio.bluetooth.default.so;MAKE_COPY_RULE_ONLY',
     # Wi-Fi: stock lazy HAL (the AOSP V4 HAL could not create the STA iface)
     'vendor/bin/hw/android.hardware.wifi-service-lazy': 'vendor/bin/hw/android.hardware.wifi-service-lazy:vendor/bin/hw/android.hardware.wifi-service-stock',
     'vendor/etc/init/android.hardware.wifi-service-lazy.rc': 'vendor/etc/init/android.hardware.wifi-service-lazy.rc:vendor/etc/init/android.hardware.wifi-service-stock.rc',
