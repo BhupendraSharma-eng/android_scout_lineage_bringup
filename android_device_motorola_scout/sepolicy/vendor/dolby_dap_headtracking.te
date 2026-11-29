@@ -1,2 +1,3 @@
 vendor_public_prop(vendor_dolby_dap_headtracking_prop)
+set_prop(vendor_init, vendor_dolby_dap_headtracking_prop)
 get_prop(audioserver, vendor_dolby_dap_headtracking_prop)
