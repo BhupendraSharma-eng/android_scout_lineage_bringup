@@ -3128,3 +3128,14 @@ system/framework/moto-checkin.jar:system_ext/framework/moto-checkin.jar
 system/framework/moto-core_services.jar:system_ext/framework/moto-core_services.jar
 system/framework/moto-settings.jar:system_ext/framework/moto-settings.jar
 system/framework/motoaudioeffectsdk.jar:system_ext/framework/motoaudioeffectsdk.jar
+
+# Moto Camera 5 and its postprocessing engine
+product/priv-app/MotCamera5/MotCamera5.apk;PRESIGNED
+system/app/MotoSignatureApp/MotoSignatureApp.apk;PRESIGNED
+system/framework/com.motorola.motosignature.jar
+system_ext/lib64/libenginepostproc.moto.so
+system_ext/lib64/libmtkperf_client.mtk.so
+system_ext/lib64/vendor.mediatek.hardware.mtkpower-V2-ndk.so;MODULE_SUFFIX=_camera_system_ext
+system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.0.so;MODULE_SUFFIX=_camera_system_ext
+system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.1.so;MODULE_SUFFIX=_camera_system_ext
+system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.2.so;MODULE_SUFFIX=_camera_system_ext

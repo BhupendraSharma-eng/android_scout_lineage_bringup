@@ -29,6 +29,10 @@ def lib_fixup_vendor_suffix(lib: str, partition: str, *args, **kwargs):
     return f'{lib}_{partition}' if partition == 'vendor' else None
 
 
+def lib_fixup_camera_system_ext(lib: str, partition: str, *args, **kwargs):
+    return f'{lib}_camera_system_ext' if partition == 'system_ext' else None
+
+
 # Libraries shipped in both vendor and system_ext: the vendor copy gets
 # MODULE_SUFFIX=_vendor in proprietary-files.txt, so references must match.
 lib_fixups: lib_fixups_user_type = {
@@ -40,6 +44,13 @@ lib_fixups: lib_fixups_user_type = {
         'vendor.mediatek.hardware.apuware.utils@2.0',
         'vendor.mediatek.hardware.videotelephony-V1-ndk',
     ): lib_fixup_vendor_suffix,
+    # Moto Camera: system_ext copies of the MTK power interfaces (the vendor ones are source-built)
+    (
+        'vendor.mediatek.hardware.mtkpower-V2-ndk',
+        'vendor.mediatek.hardware.mtkpower@1.0',
+        'vendor.mediatek.hardware.mtkpower@1.1',
+        'vendor.mediatek.hardware.mtkpower@1.2',
+    ): lib_fixup_camera_system_ext,
 }
 
 # Stock libraries whose names collide with AOSP modules are shipped renamed

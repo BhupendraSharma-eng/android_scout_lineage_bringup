@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<permissions>
+    <feature name="com.motorola.camera5" />
+    <feature name="com.motorola.camera5.scout" />
+    <feature name="com.motorola.camera5.adobe_scan" />
+</permissions>

@@ -443,6 +443,17 @@ FLAG_APPEND = {
 # (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
 # indexes the converter's output with the old stride -> bad_alloc crash loop)
 FORCE_LINES = {
+    # Moto Camera 5 and its postprocessing engine (system_ext copies of the MTK power interfaces
+    # get a module suffix, see extract-files.py)
+    'product/priv-app/MotCamera5/MotCamera5.apk': 'product/priv-app/MotCamera5/MotCamera5.apk;PRESIGNED',
+    'system/app/MotoSignatureApp/MotoSignatureApp.apk': 'system/app/MotoSignatureApp/MotoSignatureApp.apk;PRESIGNED',
+    'system/framework/com.motorola.motosignature.jar': 'system/framework/com.motorola.motosignature.jar',
+    'system_ext/lib64/libenginepostproc.moto.so': 'system_ext/lib64/libenginepostproc.moto.so',
+    'system_ext/lib64/libmtkperf_client.mtk.so': 'system_ext/lib64/libmtkperf_client.mtk.so',
+    'system_ext/lib64/vendor.mediatek.hardware.mtkpower-V2-ndk.so': 'system_ext/lib64/vendor.mediatek.hardware.mtkpower-V2-ndk.so;MODULE_SUFFIX=_camera_system_ext',
+    'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.0.so': 'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.0.so;MODULE_SUFFIX=_camera_system_ext',
+    'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.1.so': 'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.1.so;MODULE_SUFFIX=_camera_system_ext',
+    'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.2.so': 'system_ext/lib64/vendor.mediatek.hardware.mtkpower@1.2.so;MODULE_SUFFIX=_camera_system_ext',
     # Dolby Atmos DAX3 service, Moto Dolby UI and the Moto framework libraries it links
     'system_ext/priv-app/daxService/daxService.apk': 'system_ext/priv-app/daxService/daxService.apk',
     'system_ext/priv-app/MotorolaSettingsProvider/MotorolaSettingsProvider.apk': 'system_ext/priv-app/MotorolaSettingsProvider/MotorolaSettingsProvider.apk',

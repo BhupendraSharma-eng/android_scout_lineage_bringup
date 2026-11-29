@@ -255,4 +255,7 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/dolby/permissions/com.motorola.dolby.dolbyui.dax3.features.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.dolby.dolbyui.dax3.features.xml \
     $(DEVICE_PATH)/dolby/sysconfig/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml
 
+# Moto Camera 5 and its postprocessing engine
+include $(DEVICE_PATH)/camera/device.mk
+
 $(call inherit-product, vendor/motorola/scout/scout-vendor.mk)

@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: Apache-2.0
+libmtkperf_client.mtk.so 64 nopreload
