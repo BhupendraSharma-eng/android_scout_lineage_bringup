@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: The LineageOS Project
 # SPDX-License-Identifier: Apache-2.0
 #
-# Flash a LineageOS build to the INACTIVE slot (_a) of scout, keeping stock on _b as fallback.
+# Flash a LineageOS build to slot _a of scout. (Stock on _b was the fallback until its logical
+# partitions were deleted on 2026-11-29; physical _b partitions are still stock.)
 #
 #   flash_scout.sh first  <image_dir> <stock_fw_dir> [--go]   full install to slot a
 #   flash_scout.sh update <image_dir> <img>...       [--go]   re-flash only the given images to slot a
@@ -153,6 +154,11 @@ update)
     run fastboot reboot
     ;;
 rollback)
+    # The stock logical partitions on slot b were deleted on 2026-11-29 to make room in super
+    # (Moto Camera). Slot b has no system any more: restore stock with the full firmware package.
+    if [ $GO = 1 ] && [ "${FORCE_ROLLBACK:-0}" != 1 ]; then
+        die "slot b has no stock system; flash the stock firmware package instead (FORCE_ROLLBACK=1 to override)"
+    fi
     to_bootloader; check_device
     run fastboot --set-active=b
     run fastboot -w
