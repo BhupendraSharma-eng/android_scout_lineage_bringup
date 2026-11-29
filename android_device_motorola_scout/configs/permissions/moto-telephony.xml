@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- Motorola telephony extensions used by the MediaTek IMS app (uses-library "moto-telephony") -->
+<permissions>
+    <library
+        name="moto-telephony"
+        file="/system_ext/framework/moto-telephony.jar" />
+</permissions>

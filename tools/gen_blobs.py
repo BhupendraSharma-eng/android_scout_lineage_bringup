@@ -445,6 +445,13 @@ FLAG_APPEND = {
 # (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
 # indexes the converter's output with the old stride -> bad_alloc crash loop)
 FORCE_LINES = {
+    # Wi-Fi: stock lazy HAL (the AOSP V4 HAL could not create the STA iface)
+    'vendor/bin/hw/android.hardware.wifi-service-lazy': 'vendor/bin/hw/android.hardware.wifi-service-lazy',
+    'vendor/etc/init/android.hardware.wifi-service-lazy.rc': 'vendor/etc/init/android.hardware.wifi-service-lazy.rc',
+    'vendor/etc/vintf/manifest/android.hardware.wifi-service.xml': 'vendor/etc/vintf/manifest/android.hardware.wifi-service.xml',
+    'vendor/lib64/libwifi-hal.so': 'vendor/lib64/libwifi-hal.so:vendor/lib64/libwifi-hal-stock.so;FIX_SONAME',
+    # MediaTek IMS needs Motorola's telephony extensions (uses-library moto-telephony)
+    'system/framework/moto-telephony.jar': 'system/framework/moto-telephony.jar:system_ext/framework/moto-telephony.jar',
     'vendor/lib64/android.hardware.audio@7.1-util.so':
         'vendor/lib64/android.hardware.audio@7.1-util.so:vendor/lib64/android.hardware.audio@7.1-util-stock.so;FIX_SONAME',
 }

@@ -9,3 +9,10 @@ prebuilt_etc {
     relative_install_path: "permissions",
     system_ext_specific: true,
 }
+
+prebuilt_etc {
+    name: "moto-telephony.xml",
+    src: "permissions/moto-telephony.xml",
+    relative_install_path: "permissions",
+    system_ext_specific: true,
+}

@@ -51,6 +51,8 @@ blob_fixups: blob_fixups_user_type = {
         .replace_needed('android.hardware.camera.common-V2-ndk.so', 'android.hardware.camera.common-V1-ndk.so'),
     'vendor/lib64/hw/android.hardware.audio@7.1-impl-mediatek.so': blob_fixup()
         .replace_needed('android.hardware.audio@7.1-util.so', 'android.hardware.audio@7.1-util-stock.so'),
+    'vendor/bin/hw/android.hardware.wifi-service-lazy': blob_fixup()
+        .replace_needed('libwifi-hal.so', 'libwifi-hal-stock.so'),
     'vendor/lib64/hw/audio.primary.mediatek.so': blob_fixup()
         .replace_needed('libalsautils.so', 'libalsautils-stock.so')
         .replace_needed('vendor.mediatek.hardware.bluetooth.audio-V1-ndk.so', 'vendor.mediatek.hardware.bluetooth.audio-V2-ndk.so')

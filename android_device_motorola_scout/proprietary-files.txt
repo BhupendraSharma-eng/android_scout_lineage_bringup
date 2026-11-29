@@ -1396,6 +1396,7 @@ vendor/lib64/mt6878/libaalservice.so;SYMLINK=vendor/lib64/libaalservice.so
 vendor/lib64/mt6878/libpqconfig.so;SYMLINK=vendor/lib64/libpqconfig.so
 
 # IMS
+system/framework/moto-telephony.jar:system_ext/framework/moto-telephony.jar
 system_ext/bin/vtservice
 system_ext/etc/init/init.vtservice.rc
 system_ext/framework/mediatek-ims-base.jar:system/framework/mediatek-ims-base.jar;BOOT_JAR
@@ -3079,14 +3080,17 @@ vendor/lib64/vendor.awinic.hardware.tiktap.vibrator-V1-ndk.so
 vendor/lib64/libmvpu_wrapper.so
 
 # WiFi
+vendor/bin/hw/android.hardware.wifi-service-lazy
 vendor/bin/hw/motorola.hardware.sarwifi-srv
 vendor/bin/netdagent
 vendor/bin/netdc
 vendor/bin/wifi_dump
 vendor/bin/wifitest
+vendor/etc/init/android.hardware.wifi-service-lazy.rc
 vendor/etc/init/init.wlan_drv.rc
 vendor/etc/init/netdagent.rc
 vendor/etc/init/sarwifi-default.rc
+vendor/etc/vintf/manifest/android.hardware.wifi-service.xml
 vendor/etc/vintf/manifest/CommandService.xml
 vendor/etc/vintf/manifest/sarwifi-default.xml
 vendor/etc/wifi/nvram/wfnv_desc_data_soc70.bin
@@ -3094,6 +3098,7 @@ vendor/etc/wifi/nvram/wfnv_desc_map_soc70.bin
 vendor/etc/wifi/p2p_supplicant_overlay.conf
 vendor/etc/wifi/wpa_supplicant_overlay.conf
 vendor/lib64/libwapi.so
+vendor/lib64/libwifi-hal.so:vendor/lib64/libwifi-hal-stock.so;FIX_SONAME
 vendor/lib64/libwifical.so
 vendor/lib64/libwifinvram.so
 vendor/lib64/libwifinvramdata.so

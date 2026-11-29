@@ -191,6 +191,7 @@ PRODUCT_PACKAGES += \
 
 # Permissions (MTK telephony priv-apps in system_ext)
 PRODUCT_PACKAGES += \
+    moto-telephony.xml \
     privapp-permissions-scout-mtk.xml
 
 # Shims
@@ -220,9 +221,10 @@ PRODUCT_PACKAGES += \
 
 # Vibrator: stock Awinic RichTap HAL (blob, installed as -richtap), see extract-files.py
 
-# Wi-Fi
+# Wi-Fi: stock lazy AIDL V1 HAL + stock libwifi-hal (blobs, see extract-files.py). The
+# AOSP V4 HAL could not enumerate wlan0 (configureChip error, no STA iface).
 PRODUCT_PACKAGES += \
-    android.hardware.wifi-service \
+    android.hardware.wifi-V1-ndk.vendor \
     hostapd \
     wpa_supplicant \
     wpa_supplicant.conf \
