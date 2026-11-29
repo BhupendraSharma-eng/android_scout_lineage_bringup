@@ -8,3 +8,6 @@ hal_client_domain(moto_camera_app, hal_power)
 # hal_camera in recovery (passthrough), which carries camera/video device access apps may not have.
 typeattribute moto_camera_app hal_camera_client;
 hal_client_domain(moto_camera_app, hal_mtk_bgs)
+
+# Moto Camera's AI/APU processing (stock grants the camera app the APU device)
+allow moto_camera_app apusys_device:chr_file rw_file_perms;

@@ -45,3 +45,9 @@ vendor.ese. u:object_r:vendor_mot_secure_element_prop:s0 prefix
 vendor.nfc.fw_status u:object_r:vendor_mot_nfc_prop:s0 exact
 persist.vendor.nfc. u:object_r:vendor_mot_nfc_prop:s0 prefix
 vendor.boostfwk.scroll.duration.h u:object_r:vendor_scout_boostfwk_scroll_duration_prop:s0 exact
+
+# vhw.xml exports (stock labels)
+ro.vendor.hw.sku_variant u:object_r:vendor_mot_hw_prop:s0 exact string
+ro.vendor.hw.variant u:object_r:vendor_mot_hw_prop:s0 exact string
+ro.vendor.product.hardware.sku.variant u:object_r:vendor_mot_product_prop:s0 exact string
+ro.vendor.product.profile u:object_r:vendor_mot_product_prop:s0 exact string

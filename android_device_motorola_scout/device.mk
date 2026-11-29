@@ -104,7 +104,6 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     fstab.mt6878 \
     init.aee.rc \
-    init.scout.bootlog.rc \
     zz.scout.nfc_gating.rc \
     zz.scout.perf_hotfix.rc \
     zz.scout.ims_compat.rc \

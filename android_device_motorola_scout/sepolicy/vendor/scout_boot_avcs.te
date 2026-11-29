@@ -86,3 +86,9 @@ allow fsck_untrusted sysfs_devices_block:dir search;
 allow fsck_untrusted sysfs_devices_block:dir { open read search };
 allow fsck_untrusted sysfs_devices_block:file { open read };
 get_prop(platform_app, vendor_mot_dolby_prop)
+
+# Denials from the first enforcing daily-use capture
+get_prop(mtk_hal_camera, vendor_mot_hw_prop)
+get_prop(rild, vendor_mot_hw_prop)
+allow motpsd hf_manager_device:chr_file rw_file_perms;
+allow hal_health_default scout_battery_manufacturing_date:file r_file_perms;

@@ -17,3 +17,10 @@ set_prop(vendor_init, vendor_mot_init_prop)
 set_prop(vendor_init, vendor_mot_thermal_prop)
 set_prop(vendor_init, vendor_mot_nfc_prop)
 vendor_internal_prop(vendor_scout_boostfwk_scroll_duration_prop)
+
+# Hardware/product variant exported from /vendor/etc/vhw.xml by init.oem.hw.sh (init_hw).
+# ro.boot.product.hardware.sku is copied from it, which selects the per-SKU
+# /odm/etc/permissions/sku_<variant> (e.g. the "no NFC" overrides on XT2503-2).
+vendor_public_prop(vendor_mot_product_prop)
+set_prop(init_hw, vendor_mot_product_prop)
+set_prop(vendor_init, vendor_mot_product_prop)

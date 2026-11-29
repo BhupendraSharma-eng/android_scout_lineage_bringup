@@ -9,3 +9,9 @@ allow hal_sensors_default sysfs_touchclass:dir search;
 # Dynamic Sensors Multi-HAL watches /dev and opens HID head tracking reports.
 allow hal_sensors_default device:dir r_dir_perms;
 allow hal_sensors_default hidraw_device:chr_file rw_file_perms;
+
+# Moto sensor sub-HAL enables the dt-gesture (zero-tap wake) sensor via its sysfs "enable" node
+# (stock grants hal_sensors read/write on sysfs_input)
+allow hal_sensors sysfs_input:dir r_dir_perms;
+allow hal_sensors sysfs_input:file rw_file_perms;
+allow hal_sensors sysfs_input:lnk_file read;
