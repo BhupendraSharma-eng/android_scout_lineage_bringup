@@ -445,6 +445,7 @@ FLAG_APPEND = {
 FORCE_LINES = {
     # Dolby Atmos DAX3 service, Moto Dolby UI and the Moto framework libraries it links
     'system_ext/priv-app/daxService/daxService.apk': 'system_ext/priv-app/daxService/daxService.apk',
+    'system_ext/priv-app/MotorolaSettingsProvider/MotorolaSettingsProvider.apk': 'system_ext/priv-app/MotorolaSettingsProvider/MotorolaSettingsProvider.apk',
     'system/app/MotoDolbyDax3/MotoDolbyDax3.apk': 'system/app/MotoDolbyDax3/MotoDolbyDax3.apk:system_ext/app/MotoDolbyDax3/MotoDolbyDax3.apk;PRESIGNED',
     'system/framework/com.motorola.frameworks.core.addon.jar': 'system/framework/com.motorola.frameworks.core.addon.jar:system_ext/framework/com.motorola.frameworks.core.addon.jar',
     'system/framework/moto-checkin.jar': 'system/framework/moto-checkin.jar:system_ext/framework/moto-checkin.jar',

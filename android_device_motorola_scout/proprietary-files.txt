@@ -3116,6 +3116,8 @@ vendor/firmware/wifi.cfg
 
 # Dolby Atmos DAX3
 system_ext/priv-app/daxService/daxService.apk
+# Motorola settings provider (MotorolaSettings.Global), read by the Dolby UI; android.uid.system
+system_ext/priv-app/MotorolaSettingsProvider/MotorolaSettingsProvider.apk
 system/app/MotoDolbyDax3/MotoDolbyDax3.apk:system_ext/app/MotoDolbyDax3/MotoDolbyDax3.apk;PRESIGNED
 
 # Required Moto UI shared library
