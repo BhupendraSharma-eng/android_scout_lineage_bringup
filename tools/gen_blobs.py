@@ -445,6 +445,10 @@ FLAG_APPEND = {
 # (A17 playback_track_metadata_v7 grew 272 -> 336 bytes; the A14 MTK audio impl
 # indexes the converter's output with the old stride -> bad_alloc crash loop)
 FORCE_LINES = {
+    # stock MTK perf client/ctl: dlopen'ed by touch_boost and the power HALs; the hardware/mediatek
+    # source modules are not installed (touch_boost crash-looped). Copy rules avoid module clashes.
+    'vendor/lib64/libmtkperf_client_vendor.so': 'vendor/lib64/libmtkperf_client_vendor.so;MAKE_COPY_RULE_ONLY',
+    'vendor/lib64/libperfctl_vendor.so': 'vendor/lib64/libperfctl_vendor.so;MAKE_COPY_RULE_ONLY',
     # stock MTK BT audio module: the AOSP one opened A2DP as a software session while the stack
     # used hardware offload. Installed as audio.bluetooth.<ro.hardware> (libhardware loads it before .default).
     'vendor/lib64/hw/audio.bluetooth.default.so': 'vendor/lib64/hw/audio.bluetooth.default.so:vendor/lib64/hw/audio.bluetooth.mt6878.so;MAKE_COPY_RULE_ONLY',

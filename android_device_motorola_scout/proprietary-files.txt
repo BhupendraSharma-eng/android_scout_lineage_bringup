@@ -1879,6 +1879,8 @@ vendor/etc/powercontable.xml
 vendor/etc/powerscntbl.xml
 vendor/etc/vintf/manifest/mtkpower_applist-mtk-default.xml
 vendor/lib64/lib_power_applist.so
+vendor/lib64/libmtkperf_client_vendor.so;MAKE_COPY_RULE_ONLY
+vendor/lib64/libperfctl_vendor.so;MAKE_COPY_RULE_ONLY
 vendor/lib64/libpower_timer.so
 vendor/lib64/libpowerhal.so
 
