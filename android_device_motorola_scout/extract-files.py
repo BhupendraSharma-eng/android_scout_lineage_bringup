@@ -51,8 +51,11 @@ blob_fixups: blob_fixups_user_type = {
         .replace_needed('android.hardware.camera.common-V2-ndk.so', 'android.hardware.camera.common-V1-ndk.so'),
     'vendor/lib64/hw/android.hardware.audio@7.1-impl-mediatek.so': blob_fixup()
         .replace_needed('android.hardware.audio@7.1-util.so', 'android.hardware.audio@7.1-util-stock.so'),
-    'vendor/bin/hw/android.hardware.wifi-service-lazy': blob_fixup()
+    # stock Wi-Fi HAL, renamed: the AOSP source tree has a module named android.hardware.wifi-service-lazy
+    'vendor/bin/hw/android.hardware.wifi-service-stock': blob_fixup()
         .replace_needed('libwifi-hal.so', 'libwifi-hal-stock.so'),
+    'vendor/etc/init/android.hardware.wifi-service-lazy.rc': blob_fixup()
+        .regex_replace(r'/vendor/bin/hw/android\.hardware\.wifi-service-lazy', '/vendor/bin/hw/android.hardware.wifi-service-stock'),
     'vendor/lib64/hw/audio.primary.mediatek.so': blob_fixup()
         .replace_needed('libalsautils.so', 'libalsautils-stock.so')
         .replace_needed('vendor.mediatek.hardware.bluetooth.audio-V1-ndk.so', 'vendor.mediatek.hardware.bluetooth.audio-V2-ndk.so')

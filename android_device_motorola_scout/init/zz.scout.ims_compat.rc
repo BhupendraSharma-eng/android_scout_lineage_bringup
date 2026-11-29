@@ -1,0 +1,6 @@
+# TEMPORARY for bring-up: the stock (A14) MediaTek IMS app registers broadcast receivers without
+# RECEIVER_EXPORTED/NOT_EXPORTED and crash-loops on Android 17 (SecurityException), which also
+# keeps resetting the radio. Disable change 161145287 (DYNAMIC_RECEIVER_EXPLICIT_EXPORT_REQUIRED)
+# for it until the receivers are fixed. The override persists; re-applying it is harmless.
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/cmd activity compat disable 161145287 com.mediatek.ims

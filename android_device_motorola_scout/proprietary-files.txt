@@ -3080,7 +3080,7 @@ vendor/lib64/vendor.awinic.hardware.tiktap.vibrator-V1-ndk.so
 vendor/lib64/libmvpu_wrapper.so
 
 # WiFi
-vendor/bin/hw/android.hardware.wifi-service-lazy
+vendor/bin/hw/android.hardware.wifi-service-lazy:vendor/bin/hw/android.hardware.wifi-service-stock
 vendor/bin/hw/motorola.hardware.sarwifi-srv
 vendor/bin/netdagent
 vendor/bin/netdc
@@ -3090,7 +3090,7 @@ vendor/etc/init/android.hardware.wifi-service-lazy.rc
 vendor/etc/init/init.wlan_drv.rc
 vendor/etc/init/netdagent.rc
 vendor/etc/init/sarwifi-default.rc
-vendor/etc/vintf/manifest/android.hardware.wifi-service.xml
+vendor/etc/vintf/manifest/android.hardware.wifi-service.xml:vendor/etc/vintf/manifest/android.hardware.wifi-service-stock.xml
 vendor/etc/vintf/manifest/CommandService.xml
 vendor/etc/vintf/manifest/sarwifi-default.xml
 vendor/etc/wifi/nvram/wfnv_desc_data_soc70.bin

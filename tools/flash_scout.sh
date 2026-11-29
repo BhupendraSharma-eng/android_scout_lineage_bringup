@@ -129,6 +129,11 @@ update)
         [ -f "$IMG/$n.img" ] || die "$IMG/$n.img missing"
     done
     need_fbd=0; for n in "${LIST[@]}"; do case " ${LOGICAL[*]} " in *" $n "*) need_fbd=1 ;; esac; done
+    # files hot-pushed with hotpush.sh live in an overlayfs upper dir that would shadow the new
+    # images; "adb enable-verity" tears the overlays down (our vbmeta disables verity again)
+    if [ $GO = 1 ] && adb devices 2>/dev/null | grep -qw device && adb shell 'mount | grep -q "^overlay on /vendor "'; then
+        run adb root; adb wait-for-device; run adb enable-verity
+    fi
     to_bootloader; check_device
     [ $GO = 0 ] || [ "$(getvar current-slot)" = a ] || die "update mode expects Lineage active on slot a"
     # vbmeta first: lk preflash-validates boot images against the active slot's vbmeta

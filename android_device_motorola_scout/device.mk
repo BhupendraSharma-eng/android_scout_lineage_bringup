@@ -93,6 +93,7 @@ PRODUCT_PACKAGES += \
     init.aee.rc \
     init.scout.bootlog.rc \
     zz.scout.nfc_gating.rc \
+    zz.scout.ims_compat.rc \
     zz.scout.usb_gadget.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
