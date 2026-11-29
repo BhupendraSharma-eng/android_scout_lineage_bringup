@@ -30,3 +30,13 @@ allow moto_camera_app appdomain:memfd_file { read write getattr map execute };
 allow moto_camera_app appdomain_tmpfs:file { read write getattr map execute };
 allow moto_camera_app privapp_data_file:file execute;
 allow moto_camera_app { mediadrmserver_service thermal_service }:service_manager find;
+
+# MCF service places its processing threads into cpuset/cgroup groups; when this lookup is
+# denied the snapshot pipeline's thread ordering changes and the HDR stage races into a crash.
+allow moto_camera_app cgroup:dir search;
+allow moto_camera_app cgroup:file r_file_perms;
+
+# TEMPORARY (user-approved): the stock ANC/Jiigan HDR snapshot stage still crashes under enforcing
+# with no logged denial, but is stable in permissive. Only this app domain is permissive;
+# the rest of the system stays enforcing.
+permissive moto_camera_app;
