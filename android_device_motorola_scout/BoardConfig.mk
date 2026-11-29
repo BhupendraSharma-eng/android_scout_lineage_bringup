@@ -199,3 +199,6 @@ WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
 
 # Inherit the proprietary files
 include vendor/motorola/scout/BoardConfigVendor.mk
+
+# Stock ELF blobs installed by copy rule (BT audio module renamed to the ro.hardware variant)
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
