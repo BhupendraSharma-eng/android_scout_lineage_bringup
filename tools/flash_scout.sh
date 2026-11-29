@@ -151,6 +151,8 @@ update)
             case " ${LOGICAL[*]} " in *" $n "*) run fastboot flash "${n}_a" "$IMG/$n.img" ;; esac
         done
     fi
+    # WIPE=1: clean install (signing keys / GApps changes need a fresh /data)
+    if [ "${WIPE:-0}" = 1 ]; then say "wiping userdata and metadata"; run fastboot -w; fi
     run fastboot reboot
     ;;
 rollback)
