@@ -23,4 +23,5 @@ allow init_fingerprint kmsg_device:chr_file { open write };
 
 # SystemServer opts in to the legacy Goodix pointer callbacks.
 vendor_public_prop(vendor_scout_fingerprint_legacy_pointer_prop)
+set_prop(vendor_init, vendor_scout_fingerprint_legacy_pointer_prop)
 get_prop(system_server, vendor_scout_fingerprint_legacy_pointer_prop)

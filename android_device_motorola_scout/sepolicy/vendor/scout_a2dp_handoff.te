@@ -1,2 +1,3 @@
 vendor_public_prop(vendor_scout_a2dp_handoff_prop)
+set_prop(vendor_init, vendor_scout_a2dp_handoff_prop)
 get_prop(audioserver, vendor_scout_a2dp_handoff_prop)

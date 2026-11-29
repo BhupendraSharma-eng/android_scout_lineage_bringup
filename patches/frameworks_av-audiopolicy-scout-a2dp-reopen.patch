@@ -1,0 +1,63 @@
+From 97e9722f6883e2f79108712fee1d7c1bbfe9c221 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 12:46:51 +0000
+Subject: [PATCH] AudioPolicy: reopen Scout A2DP output after spatializer
+ teardown
+
+Recreate the matching software A2DP mixer at its negotiated PCM format after the MediaTek HAL disables the shared session on spatializer close.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I604aed53051201171cbb9e59e324fa880201f698
+---
+ .../managerdefault/AudioPolicyManager.cpp     | 33 ++++++++++++++++++-
+ 1 file changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+index 2b588ec..5fccd5a 100644
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -7158,9 +7158,40 @@ status_t AudioPolicyManager::releaseSpatializerOutput(audio_io_handle_t output)
+     }
+ 
+     if (!isOutputOnlyAvailableRouteToSomeDevice(mSpatializerOutput)) {
++        sp<SwAudioOutputDescriptor> a2dpFallback;
++        if (property_get_bool("ro.vendor.audio.scout_a2dp_spatializer_handoff", false)) {
++            const auto& devices = mSpatializerOutput->devices();
++            if (devices.size() == 1 && audio_is_a2dp_out_device(devices[0]->type())
++                    && mAvailableOutputDevices.contains(devices[0])) {
++                for (size_t i = 0; i < mOutputs.size(); ++i) {
++                    const auto& candidate = mOutputs.valueAt(i);
++                    if (!candidate->isDuplicated() && candidate->mFlags == AUDIO_OUTPUT_FLAG_NONE
++                            && candidate->getModuleHandle() == mSpatializerOutput->getModuleHandle()
++                            && candidate->devices() == devices) {
++                        a2dpFallback = candidate;
++                        break;
++                    }
++                }
++            }
++        }
++
+         ALOGV("%s closing spatializer output %d", __func__, mSpatializerOutput->mIoHandle);
+         closeOutput(mSpatializerOutput->mIoHandle);
+-        //from now on mSpatializerOutput is null
++        if (a2dpFallback != nullptr) {
++            // The MediaTek HAL can leave the surviving A2DP stream disabled after closing
++            // the spatializer. Recreate the stream with the negotiated PCM configuration.
++            audio_config_t config = AUDIO_CONFIG_INITIALIZER;
++            config.sample_rate = a2dpFallback->getSamplingRate();
++            config.channel_mask = a2dpFallback->getChannelMask();
++            config.format = a2dpFallback->getFormat();
++            const auto reopened = reopenOutput(a2dpFallback, &config, AUDIO_OUTPUT_FLAG_NONE,
++                                                __func__);
++            if (reopened != nullptr) {
++                ALOGI("%s: reopened Scout A2DP output %d", __func__, reopened->mIoHandle);
++                mPreviousOutputs = mOutputs;
++                mpClientInterface->onAudioPortListUpdate();
++            }
++        }
+         checkVirtualizerClientRoutes();
+     }
+ 
+-- 
+2.43.0
+
