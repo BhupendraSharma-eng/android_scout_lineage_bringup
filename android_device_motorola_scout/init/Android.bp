@@ -142,14 +142,6 @@ prebuilt_etc {
     vendor: true,
 }
 
-// TEMPORARY for bring-up (see the file header)
-prebuilt_etc {
-    name: "init.scout.bootlog.rc",
-    src: "init.scout.bootlog.rc",
-    relative_install_path: "init",
-    vendor: true,
-}
-
 prebuilt_etc {
     name: "zz.scout.nfc_gating.rc",
     src: "zz.scout.nfc_gating.rc",
@@ -164,16 +156,10 @@ prebuilt_etc {
     vendor: true,
 }
 
+// Keep the stock APPList HAL disabled because its FPS worker spins on "fbc not supported".
 prebuilt_etc {
-    name: "zz.scout.ims_compat.rc",
-    src: "zz.scout.ims_compat.rc",
-    relative_install_path: "init",
-}
-
-// TEMPORARY hotfix (see the file header)
-prebuilt_etc {
-    name: "zz.scout.perf_hotfix.rc",
-    src: "zz.scout.perf_hotfix.rc",
+    name: "zz.scout.mtkpower_applist.rc",
+    src: "zz.scout.mtkpower_applist.rc",
     relative_install_path: "init",
     vendor: true,
 }

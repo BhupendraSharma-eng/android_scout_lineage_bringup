@@ -105,8 +105,7 @@ PRODUCT_PACKAGES += \
     fstab.mt6878 \
     init.aee.rc \
     zz.scout.nfc_gating.rc \
-    zz.scout.perf_hotfix.rc \
-    zz.scout.ims_compat.rc \
+    zz.scout.mtkpower_applist.rc \
     zz.scout.usb_gadget.rc \
     init.cgroup.rc \
     init.connectivity.common.rc \
@@ -262,7 +261,10 @@ PRODUCT_COPY_FILES += \
 # Moto Camera 5 and its postprocessing engine
 include $(DEVICE_PATH)/camera/device.mk
 
-# Google apps (lean MindTheGapps selection)
+# Google apps (lean MindTheGapps selection). Build with SCOUT_GAPPS=true for the GApps variant.
+# (Not WITH_GMS: LineageOS uses that to drop its own Dialer/Messaging for a full GMS comms suite.)
+ifeq ($(SCOUT_GAPPS),true)
 include $(DEVICE_PATH)/gapps.mk
+endif
 
 $(call inherit-product, vendor/motorola/scout/scout-vendor.mk)

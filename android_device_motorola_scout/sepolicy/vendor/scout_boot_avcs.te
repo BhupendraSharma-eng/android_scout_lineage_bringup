@@ -10,7 +10,7 @@ vndbinder_use(hal_moto_panel_default)
 allow hal_sensorext_default { mnt_vendor_file persist_data_file scout_als_data_file }:dir search;
 allow hal_sensorext_default scout_als_data_file:file rw_file_perms;
 allow motpsd hf_manager_device:chr_file { open read write ioctl };
-allowxperm motpsd hf_manager_device:chr_file ioctl 0x6108;
+allowxperm motpsd hf_manager_device:chr_file ioctl { 0x6101 0x6108 };
 
 # Keep fingerprint calibration and bookkeeping under their own labels.
 set_prop(hal_fingerprint_default, vendor_mot_fingerprint_prop)
@@ -43,7 +43,7 @@ allow hardware_status hwstatus_data_file:dir create_dir_perms;
 allow hardware_status hwstatus_data_file:file create_file_perms;
 
 allow eara_io proc_earaio:file ioctl;
-allowxperm eara_io proc_earaio:file ioctl 0x6704;
+allowxperm eara_io proc_earaio:file ioctl { 0x6703 0x6704 };
 allow hal_vibrator_default proc_tiktap_buf:file { ioctl map read };
 allow mtk_hal_nvramagent gsm0710muxd_device:chr_file rw_file_perms;
 allow mtk_hal_nvramagent nvcfg_file:dir search;
@@ -92,3 +92,5 @@ get_prop(mtk_hal_camera, vendor_mot_hw_prop)
 get_prop(rild, vendor_mot_hw_prop)
 allow motpsd hf_manager_device:chr_file rw_file_perms;
 allow hal_health_default scout_battery_manufacturing_date:file r_file_perms;
+allow batt_health vendor_persist_batt_health_file:file rw_file_perms;
+get_prop(mnld, vendor_mot_hw_prop)
