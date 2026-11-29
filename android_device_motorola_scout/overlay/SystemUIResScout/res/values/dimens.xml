@@ -5,5 +5,6 @@
 -->
 <resources>
     <!-- keep status bar content clear of the 105 px rounded corners -->
-    <dimen name="rounded_corner_content_padding">18dp</dimen>
+    <dimen name="rounded_corner_content_padding">48px</dimen>
+    <dimen name="display_cutout_margin_consumption">0px</dimen>
 </resources>
