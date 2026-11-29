@@ -36,7 +36,3 @@ allow moto_camera_app { mediadrmserver_service thermal_service }:service_manager
 allow moto_camera_app cgroup:dir search;
 allow moto_camera_app cgroup:file r_file_perms;
 
-# TEMPORARY (user-approved): the stock ANC/Jiigan HDR snapshot stage still crashes under enforcing
-# with no logged denial, but is stable in permissive. Only this app domain is permissive;
-# the rest of the system stays enforcing.
-permissive moto_camera_app;

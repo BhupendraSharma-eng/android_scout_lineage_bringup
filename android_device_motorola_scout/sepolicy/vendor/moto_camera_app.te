@@ -21,3 +21,8 @@ allow moto_camera_app sysfs_apusys:lnk_file read;
 get_prop(moto_camera_app, vendor_mot_hw_prop)
 get_prop(moto_camera_app, audio_config_prop)
 get_prop(moto_camera_app, vendor_mot_ota_tuning_valid)
+
+# Stock marks the APU node MLS-trusted (as MTK already does for vpu/mdla). Without it the
+# levelFrom=user camera app cannot open /dev/apusys O_RDWR (MLS write constraint, not logged as avc),
+# so the ANC/Jiigan HDR engine fails, throws, and crashes on capture / photo->video switch.
+typeattribute apusys_device mlstrustedobject;

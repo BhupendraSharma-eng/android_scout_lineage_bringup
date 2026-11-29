@@ -1,0 +1,6 @@
+# persist.vendor.camera.{expose.aux,physical.num}: stock lets every non-isolated app read these.
+vendor_public_prop(vendor_mot_camera_aux_prop)
+get_prop({ appdomain -isolated_app_all }, vendor_mot_camera_aux_prop)
+get_prop(cameraserver, vendor_mot_camera_aux_prop)
+set_prop(hal_camera, vendor_mot_camera_aux_prop)
+set_prop(vendor_init, vendor_mot_camera_aux_prop)
