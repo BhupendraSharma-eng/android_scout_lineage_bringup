@@ -11,3 +11,13 @@ hal_client_domain(moto_camera_app, hal_mtk_bgs)
 
 # Moto Camera's AI/APU processing (stock grants the camera app the APU device)
 allow moto_camera_app apusys_device:chr_file rw_file_perms;
+
+# The rest of the stock vendor grants for Moto Camera: the ANC/Jiigan HDR adapters run
+# networks on the MTK APU (MDLA/VPU) and read the hardware variant and tuning properties.
+allow moto_camera_app { vpu_device mdla_device }:chr_file rw_file_perms;
+allow moto_camera_app sysfs_apusys:dir r_dir_perms;
+allow moto_camera_app sysfs_apusys:file r_file_perms;
+allow moto_camera_app sysfs_apusys:lnk_file read;
+get_prop(moto_camera_app, vendor_mot_hw_prop)
+get_prop(moto_camera_app, audio_config_prop)
+get_prop(moto_camera_app, vendor_mot_ota_tuning_valid)

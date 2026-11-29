@@ -18,7 +18,8 @@ on early-init
     wait /dev/block/by-name/hw
     exec_start vendor.oem-hw-sh
     # Make sure ro.boot.product.hardware.sku is set before hwservicemanager startup.
-    setprop ro.boot.product.hardware.sku ${ro.vendor.product.hardware.sku.variant}
+    # Fallback "d" (XT2503-2: dual SIM, no NFC) when the vhw.xml SKU export comes out empty
+    setprop ro.boot.product.hardware.sku ${ro.vendor.product.hardware.sku.variant:-d}
 
     # Map oem properties, this must follow
     # execution of vendor.oem-hw-sh to set

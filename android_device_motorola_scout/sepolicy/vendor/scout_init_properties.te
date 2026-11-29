@@ -24,3 +24,7 @@ vendor_internal_prop(vendor_scout_boostfwk_scroll_duration_prop)
 vendor_public_prop(vendor_mot_product_prop)
 set_prop(init_hw, vendor_mot_product_prop)
 set_prop(vendor_init, vendor_mot_product_prop)
+
+# Camera OTA tuning validity flag (stock): set by the camera HAL, read by Moto Camera
+vendor_restricted_prop(vendor_mot_ota_tuning_valid)
+set_prop(mtk_hal_camera, vendor_mot_ota_tuning_valid)
