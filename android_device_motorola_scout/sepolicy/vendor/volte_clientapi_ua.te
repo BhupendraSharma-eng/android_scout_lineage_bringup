@@ -1,4 +1,0 @@
-type mtk_hal_clientapi_service, service_manager_type, hal_service_type;
-
-binder_use(volte_clientapi_ua)
-add_service(volte_clientapi_ua, mtk_hal_clientapi_service)

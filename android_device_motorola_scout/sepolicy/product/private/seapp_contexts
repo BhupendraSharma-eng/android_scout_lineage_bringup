@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-
-user=_app isPrivApp=true seinfo=common2 name=com.motorola.camera5 domain=moto_camera_app type=app_data_file levelFrom=user
-user=_app isPrivApp=true seinfo=common2 name=com.motorola.camera5:* domain=moto_camera_app type=app_data_file levelFrom=user

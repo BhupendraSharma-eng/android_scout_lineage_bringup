@@ -1,5 +1,0 @@
-# AIDL instance of the MTK network optimization HAL (vendor.mediatek.hardware.nwk_opt_new.INwkOptNew/default);
-# Lineage's MTK policy only labels the HIDL interface.
-type mtk_hal_nwk_opt_service, service_manager_type, hal_service_type;
-add_service(mtk_hal_nwk_opt, mtk_hal_nwk_opt_service)
-binder_use(mtk_hal_nwk_opt)

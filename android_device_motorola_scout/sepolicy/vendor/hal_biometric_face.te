@@ -1,6 +1,0 @@
-type hal_biometric_face, domain;
-type hal_biometric_face_exec, exec_type, vendor_file_type, file_type;
-
-init_daemon_domain(hal_biometric_face)
-hal_server_domain(hal_biometric_face, hal_face)
-binder_use(hal_biometric_face)

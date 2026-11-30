@@ -1,4 +1,0 @@
-type mnt_vendor_trustlet_file, file_type;
-
-allow mobicore mnt_vendor_trustlet_file:dir search;
-allow mobicore mnt_vendor_trustlet_file:file { getattr map open read };

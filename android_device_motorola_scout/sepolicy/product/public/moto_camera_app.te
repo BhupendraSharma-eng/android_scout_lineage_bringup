@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-
-# Export the domain so vendor policy can declare its HAL client relationships.
-type moto_camera_app, domain;

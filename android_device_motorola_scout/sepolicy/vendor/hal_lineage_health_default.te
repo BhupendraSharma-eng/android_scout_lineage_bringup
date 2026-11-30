@@ -1,2 +1,0 @@
-allow hal_lineage_health_default sysfs_charging_control:dir search;
-allow hal_lineage_health_default sysfs_charging_control:file rw_file_perms;

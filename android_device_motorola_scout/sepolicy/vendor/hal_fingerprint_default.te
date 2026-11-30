@@ -1,4 +1,0 @@
-type persist_fps_file, file_type, data_file_type;
-
-# The Goodix node already has the MTK fingerprint_device label.
-allowxperm hal_fingerprint_default fingerprint_device:chr_file ioctl { 0x6705 0x6706 0x6707 };

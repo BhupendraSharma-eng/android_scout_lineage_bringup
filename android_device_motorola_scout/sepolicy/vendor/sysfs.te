@@ -1,8 +1,0 @@
-type sysfs_touchclass, fs_type, sysfs_type;
-
-# Motorola adaptive charging limits (charging control)
-type sysfs_charging_control, fs_type, sysfs_type;
-type sysfs_scout_touch_gesture, fs_type, sysfs_type;
-
-# Input class devices incl. the Moto dt-gesture wake sensor (stock label)
-type sysfs_input, fs_type, sysfs_type;

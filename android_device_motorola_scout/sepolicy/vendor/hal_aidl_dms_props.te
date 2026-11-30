@@ -1,4 +1,0 @@
-vendor_restricted_prop(vendor_mot_dolby_prop)
-get_prop(hal_aidl_dms_default, vendor_mot_dolby_prop)
-get_prop(hal_audio_default, vendor_mot_dolby_prop)
-set_prop(vendor_init, vendor_mot_dolby_prop)

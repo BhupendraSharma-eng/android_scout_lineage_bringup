@@ -1,4 +1,0 @@
-type mtk_hal_rcs_ua_service, service_manager_type, hal_service_type;
-
-binder_use(volte_rcs_ua)
-add_service(volte_rcs_ua, mtk_hal_rcs_ua_service)

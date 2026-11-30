@@ -1,18 +1,34 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Local manifest for scout on lineage-24.0.
-  Copy to .repo/local_manifests/scout.xml after `repo init -b lineage-24.0`.
+  Local manifest for scout (Motorola Edge 60 Fusion) on LineageOS 24.0.
+  Copy to .repo/local_manifests/scout.xml after
+    repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 
-  Uses the official LineageOS MediaTek / Motorola repos (same as the Lineage
-  Motorola MediaTek devices, e.g. lyriq). The stock GKI kernel is used as a
-  prebuilt (tools/extract_stock_prebuilts.sh), so no kernel source repos are
-  needed. The FusionDroid kernel manifest used on lineage-23.2 is in git history.
+  The kernel and vendor repos are private: give repo/git a GitHub token
+  (e.g. `gh auth setup-git`) before syncing.
 -->
 <manifest>
+  <remote name="scout" fetch="https://github.com/BhupendraSharma-eng/" />
   <remote name="mtg" fetch="https://gitlab.com/MindTheGapps/" />
+
+  <!-- Device -->
+  <project path="device/motorola/scout" name="android_device_motorola_scout" remote="scout" revision="lineage-24.0" />
+  <project path="device/motorola/scout-kernel" name="android_device_motorola_scout-kernel" remote="scout" revision="lineage-24.0" />
+  <project path="vendor/motorola/scout" name="proprietary_vendor_motorola_scout" remote="scout" revision="lineage-24.0" />
+
+  <!-- Shared LineageOS MediaTek / Motorola repos (same as lyriq) -->
   <project path="device/mediatek/sepolicy_vndr" name="LineageOS/android_device_mediatek_sepolicy_vndr" remote="github" revision="lineage-24.0" />
   <project path="hardware/mediatek" name="LineageOS/android_hardware_mediatek" remote="github" revision="lineage-24.0" />
   <project path="hardware/motorola" name="LineageOS/android_hardware_motorola" remote="github" revision="lineage-24.0" />
-  <!-- Google apps (MindTheGapps, Android 17) -->
+
+  <!-- Patched platform repos (same commits as patches/lineage-24.0/) -->
+  <remove-project name="LineageOS/android_frameworks_av" />
+  <project path="frameworks/av" name="android_frameworks_av" remote="scout" revision="lineage-24.0-scout" />
+  <remove-project name="LineageOS/android_frameworks_base" />
+  <project path="frameworks/base" name="android_frameworks_base" remote="scout" revision="lineage-24.0-scout" />
+  <remove-project name="LineageOS/android_packages_apps_Launcher3" />
+  <project path="packages/apps/Launcher3" name="android_packages_apps_Launcher3" remote="scout" revision="lineage-24.0-scout" />
+
+  <!-- Google apps (MindTheGapps, Android 17); only used with SCOUT_GAPPS=true -->
   <project path="vendor/gapps" name="vendor_gapps" remote="mtg" revision="cinnamonbun" clone-depth="1" />
 </manifest>

@@ -1,7 +1,0 @@
-type persist_smartpacali_data_file, file_type, data_file_type;
-type sysfs_aw_cali_re, fs_type, sysfs_type;
-
-allow hal_audio_default persist_data_file:dir search;
-allow hal_audio_default persist_smartpacali_data_file:dir search;
-allow hal_audio_default persist_smartpacali_data_file:file { getattr open read };
-allow hal_audio_default sysfs_aw_cali_re:file { open write };

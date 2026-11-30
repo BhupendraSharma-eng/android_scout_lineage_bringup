@@ -1,2 +1,0 @@
-# Arm the touch IC zero-tap mode after the touchscreen firmware is ready.
-allow vendor_init sysfs_scout_touch_gesture:file { open write };

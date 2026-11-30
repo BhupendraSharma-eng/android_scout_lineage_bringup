@@ -1,0 +1,85 @@
+From 07f2a29d2423f2e841ee15fdbe89be32f4fcf306 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 06:10:13 +0000
+Subject: [PATCH 3/5] fingerprint: allow legacy pointer events on AIDL v2+ HALs
+
+Goodix optical HALs on Motorola devices are built against fingerprint
+AIDL v3 but only act on onPointerDown/onPointerUp. The *WithContext
+variants are accepted and ignored, so enrollment never captures. Let
+devices opt out of the context variants for pointer events with
+ro.vendor.fingerprint.legacy_pointer_events=true.
+
+Change-Id: I6cebe4a578f0ae85fe7e4c57f5705eb5635fc682
+---
+ .../sensors/fingerprint/aidl/AidlSession.java         | 11 +++++++++++
+ .../aidl/FingerprintAuthenticationClient.java         |  4 ++--
+ .../fingerprint/aidl/FingerprintEnrollClient.java     |  4 ++--
+ 3 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
+index 0d4dac089..d38390ad0 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/AidlSession.java
+@@ -71,4 +71,15 @@ public class AidlSession {
+     public boolean hasContextMethods() {
+         return mHalInterfaceVersion >= 2;
+     }
++
++    /**
++     * If pointer down/up should use the *WithContext variants. Some vendor HALs (e.g. Goodix
++     * optical sensors on Motorola devices) implement only the legacy pointer methods even at
++     * interface version 2+, so allow devices to opt out with
++     * ro.vendor.fingerprint.legacy_pointer_events=true.
++     */
++    public boolean hasContextPointerMethods() {
++        return hasContextMethods() && !android.os.SystemProperties.getBoolean(
++                "ro.vendor.fingerprint.legacy_pointer_events", false);
++    }
+ }
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+index cd864eb43..0d68f2565 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintAuthenticationClient.java
+@@ -366,7 +366,7 @@ public class FingerprintAuthenticationClient
+             mState = STATE_STARTED;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerDownWithContext(pc);
+             } else {
+                 session.getSession().onPointerDown(pc.pointerId, (int) pc.x, (int) pc.y, pc.minor,
+@@ -386,7 +386,7 @@ public class FingerprintAuthenticationClient
+             mState = STATE_STARTED_PAUSED_ATTEMPTED;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerUpWithContext(pc);
+             } else {
+                 session.getSession().onPointerUp(pc.pointerId);
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+index 776435d5a..27bd74d0d 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintEnrollClient.java
+@@ -301,7 +301,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+             mIsPointerDown = true;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerDownWithContext(pc);
+             } else {
+                 session.getSession().onPointerDown(pc.pointerId, (int) pc.x, (int) pc.y, pc.minor,
+@@ -320,7 +320,7 @@ public class FingerprintEnrollClient extends EnrollClient<AidlSession> implement
+             mIsPointerDown = false;
+ 
+             final AidlSession session = getFreshDaemon();
+-            if (session.hasContextMethods()) {
++            if (session.hasContextPointerMethods()) {
+                 session.getSession().onPointerUpWithContext(pc);
+             } else {
+                 session.getSession().onPointerUp(pc.pointerId);
+-- 
+2.43.0
+

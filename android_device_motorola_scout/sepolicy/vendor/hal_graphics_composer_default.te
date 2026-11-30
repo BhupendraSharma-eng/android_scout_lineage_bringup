@@ -1,6 +1,0 @@
-type persist_display_file, file_type, data_file_type;
-
-allow hal_graphics_composer_default mnt_vendor_file:dir search;
-allow hal_graphics_composer_default persist_data_file:dir search;
-allow hal_graphics_composer_default persist_display_file:dir search;
-allow hal_graphics_composer_default persist_display_file:file { getattr open read };

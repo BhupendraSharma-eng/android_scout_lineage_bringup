@@ -1,8 +1,0 @@
-# The stock APPList HAL's FPS worker polls without sleeping (no back-off on its
-# "fbc not supported" path) and burns a CPU core; keep it disabled.
-service vendor.mtkpower_applist-default /vendor/bin/hw/vendor.mediatek.hardware.mtkpower_applist-service.mediatek
-    override
-    class hal
-    user system
-    group system
-    disabled

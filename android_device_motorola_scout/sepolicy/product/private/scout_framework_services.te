@@ -1,5 +1,0 @@
-type scout_motoexttelephony_service, service_manager_type;
-allow radio scout_motoexttelephony_service:service_manager find;
-
-type scout_motsettings_service, service_manager_type, system_server_service;
-add_service(system_server, scout_motsettings_service)

@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Battery first-use date (ro.sys.battery.FirstUsageDate): set by vendor init, read by batt_health.
-# Stock exports this from system_ext as a public system property type.
-system_vendor_config_prop(moto_battinfo_prop)

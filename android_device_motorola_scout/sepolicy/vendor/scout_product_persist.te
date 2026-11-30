@@ -1,6 +1,0 @@
-# Match the stock named partition rather than granting access to block_device.
-type scout_product_persist_block_device, dev_type;
-type scout_product_persist_mount, file_type;
-
-allow fsck scout_product_persist_block_device:blk_file rw_file_perms;
-allow init scout_product_persist_mount:dir { getattr search mounton };
