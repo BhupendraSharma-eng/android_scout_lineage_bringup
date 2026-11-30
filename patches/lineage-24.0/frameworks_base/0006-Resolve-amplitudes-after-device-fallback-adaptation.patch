@@ -1,0 +1,36 @@
+From 28b4c686485b7b98fcabfcd5644a98c26337e41f Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 10:20:01 +0530
+Subject: [PATCH 6/7] Resolve amplitudes after device fallback adaptation
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../android/server/vibrator/VibrationStepConductor.java    | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/vibrator/VibrationStepConductor.java b/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
+index 924b79851..372bde825 100644
+--- a/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
++++ b/services/core/java/com/android/server/vibrator/VibrationStepConductor.java
+@@ -187,14 +187,15 @@ final class VibrationStepConductor {
+ 
+         waitForVibrationParamsIfRequired();
+ 
+-        // Scale resolves the default amplitudes from the effect before scaling them.
+-        mVibration.scaleEffects(mVibrationScaler);
+-
+         if (!mVibration.adaptToDevice(mDeviceAdapter)) {
+             // Unable to adapt vibration effect for playback. This likely indicates the presence
+             // of unsupported segments. The original effect will be ignored.
+             return false;
+         }
++        // Adaptation can insert fallback effects (for example, replacing an unsupported
++        // prebaked effect). Scale after adaptation so those newly inserted segments also have
++        // default amplitudes resolved before they are sent to the HAL.
++        mVibration.scaleEffects(mVibrationScaler);
+         mNextSteps.offer(new StartCombinedVibrationStep(this, mVibration.getEffectToPlay()));
+         mPendingVibrateSteps++;
+         // Vibration will start playing in the Vibrator, following the effect timings and delays.
+-- 
+2.43.0
+

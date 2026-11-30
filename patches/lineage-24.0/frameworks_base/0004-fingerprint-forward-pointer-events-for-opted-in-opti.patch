@@ -1,7 +1,7 @@
 From af6bc218a051c8713892d43cce6bf7fdfa433d2f Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 12:12:28 +0530
-Subject: [PATCH 4/5] fingerprint: forward pointer events for opted-in optical
+Subject: [PATCH 4/7] fingerprint: forward pointer events for opted-in optical
  HALs
 
 Some optical HALs advertise direct display touch handling but start capture from ISession pointer events. Honor the existing device opt-in for these sensors before the provider discards either edge. Keep the scheduler request check for both edges.

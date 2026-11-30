@@ -1,7 +1,7 @@
 From 07f2a29d2423f2e841ee15fdbe89be32f4fcf306 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 06:10:13 +0000
-Subject: [PATCH 3/5] fingerprint: allow legacy pointer events on AIDL v2+ HALs
+Subject: [PATCH 3/7] fingerprint: allow legacy pointer events on AIDL v2+ HALs
 
 Goodix optical HALs on Motorola devices are built against fingerprint
 AIDL v3 but only act on onPointerDown/onPointerUp. The *WithContext

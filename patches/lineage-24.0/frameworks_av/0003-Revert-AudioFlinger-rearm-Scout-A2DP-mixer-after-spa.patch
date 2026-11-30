@@ -1,7 +1,7 @@
 From 2a3f9742f6f6ec091f47bff0279975ae444c6ed7 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 12:45:11 +0000
-Subject: [PATCH 3/5] Revert "AudioFlinger: rearm Scout A2DP mixer after
+Subject: [PATCH 3/6] Revert "AudioFlinger: rearm Scout A2DP mixer after
  spatializer teardown"
 
 This reverts commit 5f21e69c3628e19d866c3d549e3a530252c8a3d5.

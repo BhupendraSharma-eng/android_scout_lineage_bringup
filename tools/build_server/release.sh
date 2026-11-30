@@ -3,6 +3,7 @@
 sudo touch /var/lib/scout-keepalive
 trap "sudo rm -f /var/lib/scout-keepalive" EXIT
 cd ~/android/lineage
+export BUILD_USERNAME=bhupendra BUILD_HOSTNAME=scout-build
 export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache
 unset WITH_ADB_INSECURE
 source build/envsetup.sh

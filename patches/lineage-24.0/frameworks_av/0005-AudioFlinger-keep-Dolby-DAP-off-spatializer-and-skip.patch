@@ -1,7 +1,7 @@
 From 48afafa2b8462d51ce6f9ee601e8526e7aa3609e Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 20:11:18 +0530
-Subject: [PATCH 5/5] AudioFlinger: keep Dolby DAP off spatializer and skip
+Subject: [PATCH 5/6] AudioFlinger: keep Dolby DAP off spatializer and skip
  redundant reconfig
 
 Dolby DAP (libswdap.so) is only validated for stereo/speaker mixers; moving it onto a 7.1 float SpatializerThread or sending redundant EFFECT_CMD_SET_CONFIG immediately after EFFECT_CMD_DISABLE (while DlbCrossfadeProcess is in FADE_TO_BYPASS) triggers Scudo heap corruption in DlbBufferProvider::configure.
