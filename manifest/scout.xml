@@ -2,7 +2,7 @@
 <!--
   Local manifest for scout (Motorola Edge 60 Fusion) on LineageOS 24.0.
   Copy to .repo/local_manifests/scout.xml after
-    repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
+    repo init (LineageOS lineage-24.0, with the git-lfs option, see README)
 
   The kernel and vendor repos are private: give repo/git a GitHub token
   (e.g. `gh auth setup-git`) before syncing.
