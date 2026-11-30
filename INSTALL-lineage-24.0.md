@@ -94,7 +94,7 @@ sha256sum -c SHA256SUMS
 
 ### 4.3 Put the phone on the right stock firmware
 
-The ROM needs the stock **Android 15 firmware A171VCH.41-15** underneath it, or newer. Older firmware can cause bootloops or a dead modem.
+The ROM is built for, and tested only on, the stock **Android 17 firmware A171VCH.41-15** (`XT2503-2_SCOUT_RETIN_17_A171VCH.41-15`). Its vendor blobs come from that exact release, so the firmware underneath (modem, TEE, bootloader and the other firmware partitions) must match it. Other versions are untested: older firmware is not supported, and a newer stock update may work but can break the modem or other hardware until the ROM is rebuilt with matching blobs.
 
 1. Check your version in **Settings › About phone › Android version › Build number**.
 2. If you're on an older build, update with the stock system updater, or flash the full stock package first. The **Software Fix** option in Motorola's *Rescue and Smart Assistant* tool does this.
@@ -165,7 +165,7 @@ To **switch variants** (GApps ↔ vanilla), repeat section 4.4 including **Forma
 ## 5. Tips and troubleshooting
 
 - **The phone boots back into recovery or the bootloader:** the firmware on the two slots doesn't match. Redo the slot-matching step in 4.3, then reinstall (4.4).
-- **No mobile signal after installing:** the phone is probably on firmware older than A171VCH.41-15. Update the stock firmware (4.3) and reinstall.
+- **No mobile signal after installing:** the phone is probably on firmware other than A171VCH.41-15, or the two slots don't match. Flash the A171VCH.41-15 firmware to both slots (4.3) and reinstall.
 - **`adb sideload` says "no devices" or "unauthorized":** make sure recovery is showing **Apply from ADB**. On Windows, reinstall the USB drivers.
 - **The recovery shows a signature warning:** this happens if you're coming from another custom recovery. Choose **Yes** to continue. The zip is signed with this project's own release keys.
 - **Root:** not included. Magisk or KernelSU (LKM mode, by patching `init_boot.img`) can be added after installation; you do this at your own risk.
