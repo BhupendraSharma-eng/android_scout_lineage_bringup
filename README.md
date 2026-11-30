@@ -3,8 +3,8 @@
 Everything needed to build a custom ROM for the **Motorola Edge 60 Fusion** (codename `scout`, XT2503,
 MediaTek Dimensity 7400 / `mt6878`) on stock firmware **A171VCH.41-15**.
 
-> **Branches:** `lineage-24.0` (this branch) is the working LineageOS 24.0 (Android 17) bring-up.
-> `main` keeps the earlier LineageOS 23.2 / FusionDroid / Kleaf-kernel experiments.
+> **Branches:** `main` (this branch) is the working LineageOS 24.0 (Android 17) bring-up.
+> `23.2` keeps the earlier LineageOS 23.2 / FusionDroid / Kleaf-kernel experiments.
 
 ## Repositories
 
@@ -29,7 +29,7 @@ Kernel source: [MotorolaMobilityLLC/kernel-mtk](https://github.com/MotorolaMobil
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -o .repo/local_manifests/scout.xml \
-  https://raw.githubusercontent.com/BhupendraSharma-eng/android_scout_lineage_bringup/lineage-24.0/manifest/scout.xml
+  https://raw.githubusercontent.com/BhupendraSharma-eng/android_scout_lineage_bringup/main/manifest/scout.xml
 gh auth setup-git            # the kernel and vendor repos are private
 repo sync -c -j$(nproc)
 
