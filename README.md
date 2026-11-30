@@ -10,12 +10,12 @@ MediaTek Dimensity 7400 / `mt6878`) on stock firmware **A171VCH.41-15**.
 
 | Repository | Path in the source tree | Visibility | What |
 |---|---|---|---|
-| [android_device_motorola_scout](https://github.com/BhupendraSharma-eng/android_device_motorola_scout) | `device/motorola/scout` | public | Device tree: board/product config, sepolicy, init, overlays, VINTF, blob lists, extract-utils scripts |
-| [android_device_motorola_scout-kernel](https://github.com/BhupendraSharma-eng/android_device_motorola_scout-kernel) | `device/motorola/scout-kernel` | private | Stock prebuilt GKI kernel, `boot.img`, DTB, DTBO, modules, `vendor_dlkm`/`system_dlkm` images |
-| [proprietary_vendor_motorola_scout](https://github.com/BhupendraSharma-eng/proprietary_vendor_motorola_scout) | `vendor/motorola/scout` | private | Vendor blobs + A/B firmware images (Git LFS for files over 95 MB) |
-| [android_frameworks_base](https://github.com/BhupendraSharma-eng/android_frameworks_base) `lineage-24.0-scout` | `frameworks/base` | public fork | Optical UDFPS (Moto panel illumination, pointer events, zero-tap wake), Moto Dolby AudioService methods |
-| [android_frameworks_av](https://github.com/BhupendraSharma-eng/android_frameworks_av) `lineage-24.0-scout` | `frameworks/av` | public fork | Dolby DAP / spatializer handling, A2DP spatializer handoff, head pose forwarding |
-| [android_packages_apps_Launcher3](https://github.com/BhupendraSharma-eng/android_packages_apps_Launcher3) `lineage-24.0-scout` | `packages/apps/Launcher3` | public fork | Home settings scrolling fix |
+| [android_device_motorola_scout](https://github.com/motorola-scout/android_device_motorola_scout) | `device/motorola/scout` | public | Device tree: board/product config, sepolicy, init, overlays, VINTF, blob lists, extract-utils scripts |
+| [android_device_motorola_scout-kernel](https://github.com/motorola-scout/android_device_motorola_scout-kernel) | `device/motorola/scout-kernel` | private | Stock prebuilt GKI kernel, `boot.img`, DTB, DTBO, modules, `vendor_dlkm`/`system_dlkm` images |
+| [proprietary_vendor_motorola_scout](https://github.com/motorola-scout/proprietary_vendor_motorola_scout) | `vendor/motorola/scout` | private | Vendor blobs + A/B firmware images (Git LFS for files over 95 MB) |
+| [android_frameworks_base](https://github.com/motorola-scout/android_frameworks_base) `lineage-24.0-scout` | `frameworks/base` | public fork | Optical UDFPS (Moto panel illumination, pointer events, zero-tap wake), Moto Dolby AudioService methods |
+| [android_frameworks_av](https://github.com/motorola-scout/android_frameworks_av) `lineage-24.0-scout` | `frameworks/av` | public fork | Dolby DAP / spatializer handling, A2DP spatializer handoff, head pose forwarding |
+| [android_packages_apps_Launcher3](https://github.com/motorola-scout/android_packages_apps_Launcher3) `lineage-24.0-scout` | `packages/apps/Launcher3` | public fork | Home settings scrolling fix |
 | this repo | — | public | Local manifest, patch series, tools, build scripts, docs, install guide |
 
 Shared, unmodified upstream repos: LineageOS `hardware/mediatek`, `hardware/motorola`,
@@ -29,7 +29,7 @@ Kernel source: [MotorolaMobilityLLC/kernel-mtk](https://github.com/MotorolaMobil
 repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
 mkdir -p .repo/local_manifests
 curl -o .repo/local_manifests/scout.xml \
-  https://raw.githubusercontent.com/BhupendraSharma-eng/android_scout_lineage_bringup/main/manifest/scout.xml
+  https://raw.githubusercontent.com/motorola-scout/android_scout_lineage_bringup/main/manifest/scout.xml
 gh auth setup-git            # the kernel and vendor repos are private
 repo sync -c -j$(nproc)
 

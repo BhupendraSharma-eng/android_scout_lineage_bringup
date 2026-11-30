@@ -180,7 +180,7 @@ To **switch variants** (GApps ↔ vanilla), repeat section 4.4 including **Forma
 
 ## 6. Source code
 
-- Device tree, patches and build tooling (branch `main`): <https://github.com/BhupendraSharma-eng/android_scout_lineage_bringup>
+- Device tree, patches and build tooling (branch `main`): <https://github.com/motorola-scout/android_scout_lineage_bringup>
 - LineageOS: <https://github.com/LineageOS>
 - MindTheGapps (Google apps), Android 17 branch: <https://gitlab.com/MindTheGapps>
 

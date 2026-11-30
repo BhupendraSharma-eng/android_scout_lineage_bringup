@@ -17,7 +17,7 @@ set -euo pipefail
 SRC=${SRC:-$HOME/android/lineage}
 WORK=${WORK:-$HOME/scout_build}
 BRANCH=${BRANCH:-lineage-24.0}
-REPO_URL=${REPO_URL:-https://github.com/BhupendraSharma-eng/android_scout_lineage_bringup}
+REPO_URL=${REPO_URL:-https://github.com/motorola-scout/android_scout_lineage_bringup}
 # AOSP (googlesource) throttles parallel fetches with RESOURCE_EXHAUSTED; keep this low.
 JOBS=${JOBS:-4}
 

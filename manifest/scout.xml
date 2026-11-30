@@ -8,7 +8,7 @@
   (e.g. `gh auth setup-git`) before syncing.
 -->
 <manifest>
-  <remote name="scout" fetch="https://github.com/BhupendraSharma-eng/" />
+  <remote name="scout" fetch="https://github.com/motorola-scout/" />
   <remote name="mtg" fetch="https://gitlab.com/MindTheGapps/" />
 
   <!-- Device -->
