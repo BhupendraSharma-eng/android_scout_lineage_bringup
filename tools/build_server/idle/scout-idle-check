@@ -1,0 +1,15 @@
+#!/bin/bash
+STATE=/var/lib/scout-idle-count
+LIMIT=12   # checks every 5 min -> 60 min
+busy=0
+[ -n "$(who)" ] && busy=1
+pgrep -f -u ubuntu -E 'repo |soong|ninja|kati|java|clang|extract-files|mka|make |rsync|git ' >/dev/null && busy=1
+[ -e /var/lib/scout-keepalive ] && busy=1
+if [ "$busy" = 1 ]; then echo 0 > "$STATE"; exit 0; fi
+n=$(( $(cat "$STATE" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STATE"
+if [ "$n" -ge "$LIMIT" ]; then
+    echo 0 > "$STATE"
+    logger "scout-idle-check: idle for 60 min, stopping instance"
+    shutdown -h now
+fi

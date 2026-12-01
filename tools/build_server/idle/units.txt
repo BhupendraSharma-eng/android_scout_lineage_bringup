@@ -1,0 +1,13 @@
+[Unit]
+Description=Stop scout build server when idle
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/scout-idle-check
+
+[Unit]
+Description=Check every 5 minutes whether the scout build server is idle
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target

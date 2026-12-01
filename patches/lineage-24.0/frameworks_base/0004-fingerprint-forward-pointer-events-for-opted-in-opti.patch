@@ -1,4 +1,4 @@
-From af6bc218a051c8713892d43cce6bf7fdfa433d2f Mon Sep 17 00:00:00 2001
+From e430fb8be1bc4403a9c963e166fea2d19c4fb38d Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 12:12:28 +0530
 Subject: [PATCH 4/9] fingerprint: forward pointer events for opted-in optical

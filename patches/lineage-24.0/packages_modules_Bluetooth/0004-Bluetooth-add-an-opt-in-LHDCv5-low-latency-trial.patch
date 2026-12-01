@@ -1,0 +1,91 @@
+From 1d1a2539c5b5df81261387c2dce8b9a78267a16e Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 06:20:18 +0530
+Subject: [PATCH 4/4] Bluetooth: add an opt-in LHDCv5 low-latency trial
+
+Allow an explicit test property to request negotiated LHDCv5 low latency for a 48 kHz source session when the sink advertises it. Keep the experiment out of the stored user codec preferences. Expose the selected mode, encoder interval, and effective MTU in the codec dump.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ system/stack/a2dp/a2dp_vendor_lhdcv5.cc        | 18 ++++++++++++------
+ .../stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc   |  6 ++++++
+ 2 files changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/system/stack/a2dp/a2dp_vendor_lhdcv5.cc b/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
+index 1f74a51..c479aa5 100644
+--- a/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
++++ b/system/stack/a2dp/a2dp_vendor_lhdcv5.cc
+@@ -31,6 +31,7 @@
+ 
+ #include "internal_include/bt_trace.h"
+ #include "osi/include/osi.h"
++#include "osi/include/properties.h"
+ #include "stack/include/a2dp_constants.h"
+ #include "stack/include/a2dp_vendor_lhdcv5_encoder.h"
+ 
+@@ -1697,6 +1698,10 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+     // reset first
+     result_config_cie.hasFeatureLL = false;
+     hasUserSet = A2DP_IsFeatureInUserConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL);
++    const bool preferLowLatency =
++            is_source_ && is_capability &&
++            result_config_cie.sampleRate == A2DP_LHDCV5_SAMPLING_FREQ_48000 &&
++            osi_property_get_bool("bluetooth.a2dp.lhdcv5.prefer_low_latency", false);
+ 
+     A2DP_UpdateFeatureToA2dpConfigLhdcV5(
+             &allCfgPack, LHDCV5_FEATURE_CODE_LL,
+@@ -1704,13 +1709,11 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+                     A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_ | A2DP_LHDC_TO_A2DP_CODEC_USER_,
+             false);
+     // update
+-    if (hasFeature && hasUserSet) {
++    if (hasFeature && (hasUserSet || preferLowLatency)) {
+       result_config_cie.hasFeatureLL = true;
+-      A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL,
+-                                           A2DP_LHDC_TO_A2DP_CODEC_CAP_ |
+-                                                   A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_ |
+-                                                   A2DP_LHDC_TO_A2DP_CODEC_USER_,
+-                                           true);
++      uint16_t fields = A2DP_LHDC_TO_A2DP_CODEC_CAP_ | A2DP_LHDC_TO_A2DP_CODEC_SELECT_CAP_;
++      if (hasUserSet) fields |= A2DP_LHDC_TO_A2DP_CODEC_USER_;
++      A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL, fields, true);
+     }
+     log::debug("featureLL: enabled? <{}> [Peer:0x{:02X} Local:0x{:02X} User:{}]",
+                result_config_cie.hasFeatureLL ? "Y" : "N", sink_info_cie.hasFeatureLL,
+@@ -1853,6 +1856,9 @@ tA2DP_STATUS A2dpCodecConfigLhdcV5Base::setCodecConfig(const uint8_t* p_peer_cod
+   if (codec_user_config_.codec_specific_4 != 0) {
+     codec_config_.codec_specific_4 = codec_user_config_.codec_specific_4;
+   }
++  A2DP_UpdateFeatureToA2dpConfigLhdcV5(&allCfgPack, LHDCV5_FEATURE_CODE_LL,
++                                      A2DP_LHDC_TO_A2DP_CODEC_CONFIG_,
++                                      result_config_cie.hasFeatureLL);
+ 
+   // Create a local copy of the peer codec capability, and the
+   // result codec config.
+diff --git a/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc b/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
+index 49ba909..80644c3 100644
+--- a/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
++++ b/system/stack/a2dp/a2dp_vendor_lhdcv5_encoder.cc
+@@ -20,6 +20,7 @@
+ 
+ #include <bluetooth/log.h>
+ #include <dlfcn.h>
++#include <inttypes.h>
+ #include <lhdcv5BT.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -1006,6 +1007,11 @@ void A2dpCodecConfigLhdcV5Source::debug_codec_dump(int fd) {
+ 
+   dprintf(fd, "  LHDC quality mode                                       : %s\n",
+           quality_mode_index_to_name(p_encoder_params->quality_mode_index).c_str());
++  dprintf(fd, "  LHDC low latency                                        : %s\n",
++          p_encoder_params->isLLEnabled ? "enabled" : "disabled");
++  dprintf(fd, "  Encoder interval (ms): %" PRIu64 "\n",
++          a2dp_vendor_lhdcv5_get_encoder_interval_ms());
++  dprintf(fd, "  Effective MTU: %d\n", a2dp_vendor_lhdcv5_get_effective_frame_size());
+ 
+   lib_ret = lhdcv5BT_get_bitrate(a2dp_lhdc_encoder_cb.lhdc_handle, &lib_value);
+   if (lib_ret == LHDC_FRET_SUCCESS) {
+-- 
+2.43.0
+

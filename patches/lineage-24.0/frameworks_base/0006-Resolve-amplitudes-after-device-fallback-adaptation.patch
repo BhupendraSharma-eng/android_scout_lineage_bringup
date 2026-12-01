@@ -1,4 +1,4 @@
-From 28b4c686485b7b98fcabfcd5644a98c26337e41f Mon Sep 17 00:00:00 2001
+From 512f645dbc10282e81b332c496978072659b1e35 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 10:20:01 +0530
 Subject: [PATCH 6/9] Resolve amplitudes after device fallback adaptation

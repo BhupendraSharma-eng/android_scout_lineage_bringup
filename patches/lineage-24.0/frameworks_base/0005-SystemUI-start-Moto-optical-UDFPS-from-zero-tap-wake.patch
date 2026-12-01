@@ -1,4 +1,4 @@
-From 6b49338409a18f3bb46986641e19b2ca09600d8e Mon Sep 17 00:00:00 2001
+From f16e0d34719bac7a318ccfb1fd74661f74b831be Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 12:48:00 +0530
 Subject: [PATCH 5/9] SystemUI: start Moto optical UDFPS from zero-tap wake

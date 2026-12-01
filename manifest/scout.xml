@@ -23,11 +23,11 @@
 
   <!-- Patched platform repos (same commits as patches/lineage-24.0/) -->
   <remove-project name="LineageOS/android_frameworks_av" />
-  <project path="frameworks/av" name="android_frameworks_av" remote="scout" revision="lineage-24.0-scout" />
+  <project path="frameworks/av" name="android_frameworks_av" remote="scout" revision="lineage-24.0-scout-20261201" />
   <remove-project name="LineageOS/android_frameworks_base" />
-  <project path="frameworks/base" name="android_frameworks_base" remote="scout" revision="lineage-24.0-scout" />
+  <project path="frameworks/base" name="android_frameworks_base" remote="scout" revision="lineage-24.0-scout-20261201" />
   <remove-project name="LineageOS/android_packages_apps_Launcher3" />
-  <project path="packages/apps/Launcher3" name="android_packages_apps_Launcher3" remote="scout" revision="lineage-24.0-scout" />
+  <project path="packages/apps/Launcher3" name="android_packages_apps_Launcher3" remote="scout" revision="lineage-24.0-scout-20261201" />
 
   <!-- Google apps (MindTheGapps, Android 17); only used with SCOUT_GAPPS=true -->
   <project path="vendor/gapps" name="vendor_gapps" remote="mtg" revision="cinnamonbun" clone-depth="1" />

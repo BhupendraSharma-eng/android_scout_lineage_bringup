@@ -57,7 +57,9 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 for f in $FILES; do
   mkdir -p "$STAGE/$(dirname "$f")"
-  scp -q "$SERVER:$TREE/$PRODUCT_OUT/$f" "$STAGE/$f"
+  # Optional dependency libraries may not be built; skip them instead of failing.
+  scp -q "$SERVER:$TREE/$PRODUCT_OUT/$f" "$STAGE/$f" 2>/dev/null || {
+    echo "   (skipping unbuilt $f)"; FILES=$(printf '%s\n' $FILES | grep -vxF "$f"); }
 done
 
 echo ">> pushing"

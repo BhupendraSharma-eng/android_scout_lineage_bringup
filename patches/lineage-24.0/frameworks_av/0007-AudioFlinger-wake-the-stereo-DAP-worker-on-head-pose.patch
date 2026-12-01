@@ -1,0 +1,153 @@
+From 94f25b4640a5eb678a9d3d54146174a20007536c Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 06:20:18 +0530
+Subject: [PATCH 7/7] AudioFlinger: wake the stereo DAP worker on head pose
+
+Keep the latest pose mailbox and route checks while removing the regular 20 ms wait from steady-state pose delivery. Bound rotation command traffic when HID reports arrive in bursts and retain periodic route and disconnect checks.
+
+Support an explicit 10 ms sensor request for A/B testing, with a 20 ms retry after registration failure. Trace pose reception and parameter delivery under the audio tag.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ services/audioflinger/DapPoseForwarder.cpp | 54 ++++++++++++++++------
+ 1 file changed, 41 insertions(+), 13 deletions(-)
+
+diff --git a/services/audioflinger/DapPoseForwarder.cpp b/services/audioflinger/DapPoseForwarder.cpp
+index ee12ffb..a81e08a 100644
+--- a/services/audioflinger/DapPoseForwarder.cpp
++++ b/services/audioflinger/DapPoseForwarder.cpp
+@@ -15,6 +15,8 @@
+ ** limitations under the License.
+ */
+ 
++#define ATRACE_TAG ATRACE_TAG_AUDIO
++
+ #include "DapPoseForwarder.h"
+ 
+ #include <algorithm>
+@@ -32,6 +34,7 @@
+ #include <media/QuaternionUtil.h>
+ #include <media/SensorPoseProvider.h>
+ #include <sensor/SensorManager.h>
++#include <utils/Trace.h>
+ 
+ namespace android {
+ namespace {
+@@ -39,7 +42,9 @@ namespace {
+ using namespace std::chrono_literals;
+ using media::SensorPoseProvider;
+ 
+-constexpr auto kSamplePeriod = 20ms;
++constexpr auto kDefaultSamplePeriod = 20ms;
++constexpr auto kMinimumRotationInterval = 10ms;
++constexpr auto kActivePollPeriod = 20ms;
+ constexpr auto kProbePeriod = 250ms;
+ constexpr char kSensorClient[] = "headtracker";
+ 
+@@ -92,9 +97,11 @@ public:
+     std::string dump() const {
+         return base::StringPrintf(
+                 "DAP head tracking: output=%d sensor=%d start_0x200=%u stop_0x200=%u"
+-                " recenter_0x204=%u rotation_0x203=%u last_error=%d\n",
++                " recenter_0x204=%u rotation_0x203=%u last_error=%d"
++                " event_driven=%d requested_sensor_period_ms=%d\n",
+                 mOutput.load(), mSensor.load(), mStarts.load(), mStops.load(), mRecenters.load(),
+-                mRotations.load(), mLastError.load());
++                mRotations.load(), mLastError.load(), mEventDriven,
++                static_cast<int>(mSensorPeriod.count()));
+     }
+ 
+ private:
+@@ -102,11 +109,15 @@ private:
+                 const std::optional<media::Twist3f>&, bool isNewReference) override {
+         const auto rotation = media::quaternionToRotationVector(pose.rotation());
+         if (!rotation.allFinite()) return;
+-        std::lock_guard lock(mMutex);
+-        if (handle != mSensor.load()) return;
+-        // Keep the newest sample and carry a discontinuity across overwritten samples.
+-        mRotation = std::array{rotation.x(), rotation.y(), rotation.z()};
+-        mRecenter |= isNewReference;
++        {
++            std::lock_guard lock(mMutex);
++            if (handle != mSensor.load()) return;
++            ATRACE_NAME("DAP head pose received");
++            // Keep the newest sample and carry a discontinuity across overwritten samples.
++            mRotation = std::array{rotation.x(), rotation.y(), rotation.z()};
++            mRecenter |= isNewReference;
++        }
++        if (mEventDriven) mWake.notify_one();
+     }
+ 
+     template <typename T>
+@@ -147,7 +158,9 @@ private:
+             return;
+         }
+         mSensor = sensor;
+-        if (!mProvider->startSensor(sensor, kSamplePeriod)) {
++        if (!mProvider->startSensor(sensor, mSensorPeriod)
++                && (mSensorPeriod == kDefaultSamplePeriod
++                        || !mProvider->startSensor(sensor, kDefaultSamplePeriod))) {
+             mLastError = INVALID_OPERATION;
+             stop();
+             return;
+@@ -155,7 +168,7 @@ private:
+         mOutput = target.output;
+     }
+ 
+-    bool forwardSample() {
++    bool forwardSample(std::chrono::steady_clock::time_point& nextRotation) {
+         std::optional<std::array<float, 3>> rotation;
+         bool recenter;
+         {
+@@ -165,17 +178,28 @@ private:
+             if (rotation) mRecenter = false;
+         }
+         if (!rotation) return true;
++        // Bound command traffic when the sensor stack delivers several reports together.
++        nextRotation = std::chrono::steady_clock::now() + kMinimumRotationInterval;
+         if (recenter && !send(kRecenter, int32_t{1}, mRecenters)) return false;
++        ATRACE_NAME("DAP head pose sent");
+         return send(kRotation, *rotation, mRotations);
+     }
+ 
+     void run() {
+         auto nextProbe = std::chrono::steady_clock::time_point::min();
++        auto nextRotation = nextProbe;
+         for (;;) {
+             {
+                 std::unique_lock lock(mMutex);
+-                if (mWake.wait_for(lock, mTarget ? kSamplePeriod : kProbePeriod,
+-                                   [this] { return mQuit; })) break;
++                const bool wakeForPose = mEventDriven && mTarget.has_value();
++                mWake.wait_for(lock, mTarget ? kActivePollPeriod : kProbePeriod,
++                              [this, wakeForPose] {
++                    return mQuit || (wakeForPose && mRotation.has_value());
++                });
++                if (wakeForPose && mRotation) {
++                    mWake.wait_until(lock, nextRotation, [this] { return mQuit; });
++                }
++                if (mQuit) break;
+             }
+ 
+             const auto target = mFindTarget();
+@@ -194,12 +218,16 @@ private:
+                     start(*target, sensor);
+                 }
+             }
+-            if (mTarget && !forwardSample()) stop();
++            if (mTarget && !forwardSample(nextRotation)) stop();
+         }
+         stop();
+     }
+ 
+     const std::function<std::optional<Target>()> mFindTarget;
++    const bool mEventDriven = property_get_bool("sys.audio.dap_pose_event_driven", false);
++    const std::chrono::milliseconds mSensorPeriod =
++            property_get_int32("sys.audio.dap_sensor_period_ms", kDefaultSamplePeriod.count())
++                    == 10 ? 10ms : kDefaultSamplePeriod;
+     std::optional<Target> mTarget;
+     std::unique_ptr<SensorPoseProvider> mProvider;
+     std::atomic<audio_io_handle_t> mOutput{AUDIO_IO_HANDLE_NONE};
+-- 
+2.43.0
+

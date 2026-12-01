@@ -1,7 +1,7 @@
 From 06a794219a71ae989e13740dbad93a02861f939f Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 00:06:02 +0530
-Subject: [PATCH 2/3] Bluetooth: retry classic HID discovery with SDP
+Subject: [PATCH 2/4] Bluetooth: retry classic HID discovery with SDP
  attributes
 
 Moto Buds+ return no records to a HID Service Search request even though a combined Search Attribute request for L2CAP returns their HID record and report descriptor. Retry once on an empty search response using the same query as general discovery, then validate the HID record with the existing parser.

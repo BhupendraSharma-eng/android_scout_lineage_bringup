@@ -1,4 +1,4 @@
-From 2e908c24edbd43fba8d3f728d503db04759d58fd Mon Sep 17 00:00:00 2001
+From 2361fdee7f1f7d3739504c31264c4d50f3cd7cc0 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 00:05:37 +0530
 Subject: [PATCH] LiveDisplay: make Anti-flicker boot-safe and restore it on

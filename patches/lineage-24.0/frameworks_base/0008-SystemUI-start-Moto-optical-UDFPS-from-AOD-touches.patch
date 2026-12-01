@@ -1,4 +1,4 @@
-From 36e97e24d9dc400dc823beac98e74bed5ff5faf9 Mon Sep 17 00:00:00 2001
+From 08398691fb23e8ed09e6db166de0ec8a4bf6539a Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 12:29:11 +0000
 Subject: [PATCH 8/9] SystemUI: start Moto optical UDFPS from AOD touches

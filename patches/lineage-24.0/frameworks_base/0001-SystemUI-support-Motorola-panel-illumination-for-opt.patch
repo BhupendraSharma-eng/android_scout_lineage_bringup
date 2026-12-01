@@ -1,4 +1,4 @@
-From 15891eb00282a98bf87d5baf328e5ecabe815b84 Mon Sep 17 00:00:00 2001
+From 9fabd660b51cd64c0fac22dbe44eaf847a31bf42 Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 09:51:20 +0530
 Subject: [PATCH 1/9] SystemUI: support Motorola panel illumination for optical

@@ -1,7 +1,7 @@
 From 5f21e69c3628e19d866c3d549e3a530252c8a3d5 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 11:57:31 +0000
-Subject: [PATCH 2/6] AudioFlinger: rearm Scout A2DP mixer after spatializer
+Subject: [PATCH 2/7] AudioFlinger: rearm Scout A2DP mixer after spatializer
  teardown
 
 Restore the regular Bluetooth stream after the vendor spatializer stream disables their shared A2DP session. Preserve global A2DP suspend requests.

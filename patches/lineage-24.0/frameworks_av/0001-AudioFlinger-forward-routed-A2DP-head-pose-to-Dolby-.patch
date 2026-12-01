@@ -1,7 +1,7 @@
 From 0e810c097b4925dc8a6a9383aec61f138196dc4d Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 15:02:05 +0530
-Subject: [PATCH 1/6] AudioFlinger: forward routed A2DP head pose to Dolby DAP
+Subject: [PATCH 1/7] AudioFlinger: forward routed A2DP head pose to Dolby DAP
 
 Gate the worker on a scout property and DaxService head tracking mode. Match the dynamic tracker to the routed headset UUID and serialize the legacy commands with DAP processing without acquiring a client effect handle.
 

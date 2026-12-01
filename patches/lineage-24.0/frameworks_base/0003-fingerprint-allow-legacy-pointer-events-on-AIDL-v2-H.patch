@@ -1,4 +1,4 @@
-From 07f2a29d2423f2e841ee15fdbe89be32f4fcf306 Mon Sep 17 00:00:00 2001
+From f8a9f2858ecf40f06c5c3bc62894a1f680d78c16 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 06:10:13 +0000
 Subject: [PATCH 3/9] fingerprint: allow legacy pointer events on AIDL v2+ HALs
