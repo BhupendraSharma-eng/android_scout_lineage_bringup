@@ -1,0 +1,127 @@
+From de5cd7bd248b9f3162a3529cb5bd6220ea7cf91c Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:56:37 +0530
+Subject: [PATCH] Bluetooth: preserve A2DP software encoding for non-speaker
+ peers
+
+Scout has a verified stereo Dolby pose and spatializer path on the software module. When the device enables the speaker-only policy, require the loudspeaker class before selecting a hardware encoding session. Retain the negotiated codec and use the existing PCM session for other devices. Match the corresponding AudioService route selection.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ system/audio_hal_interface/a2dp_encoding.h    |  1 +
+ .../aidl/a2dp/a2dp_encoding_aidl.cc           |  4 ++--
+ .../hidl/a2dp_encoding_hidl.cc                |  2 +-
+ system/btif/src/btif_a2dp_source.cc           | 24 +++++++++++++++++++
+ 4 files changed, 28 insertions(+), 3 deletions(-)
+
+diff --git a/system/audio_hal_interface/a2dp_encoding.h b/system/audio_hal_interface/a2dp_encoding.h
+index ac9091d..9f20fbf 100644
+--- a/system/audio_hal_interface/a2dp_encoding.h
++++ b/system/audio_hal_interface/a2dp_encoding.h
+@@ -84,6 +84,7 @@ struct ahal_codec_configuration {
+   int codec_bitrate;
+   uint8_t codec_specific_information_elements[AVDT_CODEC_SIZE];
+   btav_a2dp_codec_config_t codec_config;
++  bool force_software_encoding = false;
+ 
+   std::string ToString() const;
+ };
+diff --git a/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc b/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
+index 08389c1..989b289 100644
+--- a/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
++++ b/system/audio_hal_interface/aidl/a2dp/a2dp_encoding_aidl.cc
+@@ -202,7 +202,7 @@ bool setup_codec(const ahal_codec_configuration& config) {
+     return false;
+   }
+ 
+-  if (provider::supports_codec(config.codec_config.codec_type)) {
++  if (!config.force_software_encoding && provider::supports_codec(config.codec_config.codec_type)) {
+     // The codec is supported in the provider info (AIDL v4).
+     // In this case, the codec is offloaded, and the configuration passed
+     // as A2dpStreamConfiguration to the UpdateAudioConfig() interface
+@@ -249,7 +249,7 @@ bool setup_codec(const ahal_codec_configuration& config) {
+ 
+   // Compute the codec configuration for the hardware encoding session and
+   // check if the parameters are supported.
+-  if (getHalCodecConfiguration(config, &codec_config)) {
++  if (!config.force_software_encoding && getHalCodecConfiguration(config, &codec_config)) {
+     if (!is_hal_offloading()) {
+       log::info("Switching BluetoothAudio HAL to Hardware");
+       end_session();
+diff --git a/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc b/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
+index c3f4cf4..142d8db 100644
+--- a/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
++++ b/system/audio_hal_interface/hidl/a2dp_encoding_hidl.cc
+@@ -308,7 +308,7 @@ bool setup_codec(const ::bluetooth::audio::a2dp::ahal_codec_configuration& confi
+ 
+   // Compute the codec configuration for the hardware encoding session and
+   // check if the parameters are supported.
+-  if (codec::getHalCodecConfiguration(config, &codec_config)) {
++  if (!config.force_software_encoding && codec::getHalCodecConfiguration(config, &codec_config)) {
+     if (!is_hal_2_0_offloading()) {
+       log::info("Switching BluetoothAudio HAL to Hardware");
+       end_session();
+diff --git a/system/btif/src/btif_a2dp_source.cc b/system/btif/src/btif_a2dp_source.cc
+index d9a1402..41ee60a 100644
+--- a/system/btif/src/btif_a2dp_source.cc
++++ b/system/btif/src/btif_a2dp_source.cc
+@@ -46,18 +46,21 @@
+ #include "btif_av_co.h"
+ #include "btif_common.h"
+ #include "btif_hf.h"
++#include "btif_storage.h"
+ #include "common/message_loop_thread.h"
+ #include "common/repeating_timer.h"
+ #include "common/time_util.h"
+ #include "hardware/bt_av.h"
+ #include "osi/include/allocator.h"
+ #include "osi/include/fixed_queue.h"
++#include "osi/include/properties.h"
+ #include "osi/include/wakelock.h"
+ #include "stack/include/a2dp_api.h"
+ #include "stack/include/a2dp_codec_api.h"
+ #include "stack/include/a2dp_sbc_constants.h"
+ #include "stack/include/a2dp_vendor_ldac_constants.h"
+ #include "stack/include/avdt_api.h"
++#include "stack/include/bt_dev_class.h"
+ #include "stack/include/bt_hdr.h"
+ #include "stack/include/btm_iso_api.h"
+ #include "stack/include/l2cap_interface.h"
+@@ -507,6 +510,26 @@ static bool get_rate_control_enabled(A2dpCodecConfig* a2dp_codec_config) {
+           codec_config.codec_specific_1 % 10 == A2DP_LDAC_QUALITY_ABR);
+ }
+ 
++static bool force_software_encoding_for_peer(const RawAddress& peer_address) {
++  if (!osi_property_get_bool("bluetooth.a2dp_offload.speakers_only", false)) {
++    return false;
++  }
++
++  int device_class = 0;
++  bt_property_t property = {
++          .type = BT_PROPERTY_CLASS_OF_DEVICE,
++          .len = sizeof(device_class),
++          .val = &device_class,
++  };
++  if (btif_storage_get_remote_device_property(peer_address, &property) != BT_STATUS_SUCCESS) {
++    return true;
++  }
++
++  // Keep this in sync with BtHelper's AUDIO_VIDEO_LOUDSPEAKER routing test.
++  return ((device_class >> 8) & BTM_COD_MAJOR_CLASS_MASK) != COD_MAJOR_AUDIO ||
++         (device_class & BTM_COD_MINOR_CLASS_MASK) != COD_MAJOR_AUDIO_MINOR_LOUDSPEAKER;
++}
++
+ static void btif_a2dp_source_start_session_delayed(const RawAddress& peer_address,
+                                                    std::promise<void> peer_ready_promise) {
+   log::info("peer_address={} state={}", peer_address, btif_a2dp_source_cb.StateStr());
+@@ -549,6 +572,7 @@ static void btif_a2dp_source_start_session_delayed(const RawAddress& peer_addres
+             .preferred_encoding_interval_us = bta_av_co_get_encoder_preferred_interval_us(),
+             .codec_bitrate = a2dp_codec_config->getTrackBitRate(),
+             .codec_config = a2dp_codec_config->getCodecConfig(),
++            .force_software_encoding = force_software_encoding_for_peer(peer_address),
+     };
+     a2dp_codec_config->copyOutOtaCodecConfig(config.codec_specific_information_elements);
+ 
+-- 
+2.56.1
+

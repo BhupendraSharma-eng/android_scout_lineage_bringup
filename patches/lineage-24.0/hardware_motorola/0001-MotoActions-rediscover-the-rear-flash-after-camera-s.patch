@@ -1,0 +1,103 @@
+From 55a3f3a339aa47e76fcef06bb63e6e6f97437e08 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:06:38 +0530
+Subject: [PATCH] MotoActions: rediscover the rear flash after camera startup
+
+A constructor-time camera scan can run before the internal provider registers. Resolve the rear flash on torch status or a chop, and discard the cached camera ID when the torch becomes unavailable.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../settings/device/actions/ChopForTorch.kt   | 61 +++++++++++--------
+ 1 file changed, 34 insertions(+), 27 deletions(-)
+
+diff --git a/packages/MotoActions/src/org/lineageos/settings/device/actions/ChopForTorch.kt b/packages/MotoActions/src/org/lineageos/settings/device/actions/ChopForTorch.kt
+index 8e61687..779195b 100644
+--- a/packages/MotoActions/src/org/lineageos/settings/device/actions/ChopForTorch.kt
++++ b/packages/MotoActions/src/org/lineageos/settings/device/actions/ChopForTorch.kt
+@@ -27,32 +27,7 @@ class ChopForTorch(
+     private val sensorHelper: SensorHelper,
+ ) : UpdatedStateNotifier {
+ 
+-    private val cameraManager =
+-        context.getSystemService(CameraManager::class.java).apply {
+-            val callback =
+-                object : TorchCallback() {
+-                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+-                        if (cameraId != rearCameraId) return
+-                        torchEnabled = enabled
+-                    }
+-
+-                    override fun onTorchModeUnavailable(cameraId: String) {
+-                        if (cameraId != rearCameraId) return
+-                        torchEnabled = false
+-                    }
+-                }
+-            registerTorchCallback(callback, null)
+-            runCatching {
+-                cameraIdList.forEach { cameraId ->
+-                    val characteristics = getCameraCharacteristics(cameraId)
+-                    val orientation = characteristics.get(CameraCharacteristics.LENS_FACING)
+-                    if (orientation == CameraCharacteristics.LENS_FACING_BACK) {
+-                        rearCameraId = cameraId
+-                        return@forEach
+-                    }
+-                }
+-            }
+-        }
++    private val cameraManager = context.getSystemService(CameraManager::class.java)
+     private val vibrator = context.getSystemService(Vibrator::class.java)
+     private val chopChopSensor: Sensor = sensorHelper.getSensor(SENSOR_TYPE_MMI_CHOP_CHOP)!!
+     private val proximitySensor: Sensor = sensorHelper.getSensor(Sensor.TYPE_PROXIMITY)!!
+@@ -62,6 +37,38 @@ class ChopForTorch(
+     private var torchEnabled = false
+     private var rearCameraId: String? = null
+ 
++    init {
++        val callback =
++            object : TorchCallback() {
++                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
++                    if (cameraId != getRearFlashCameraId()) return
++                    torchEnabled = enabled
++                }
++
++                override fun onTorchModeUnavailable(cameraId: String) {
++                    if (cameraId != rearCameraId) return
++                    rearCameraId = null
++                    torchEnabled = false
++                }
++            }
++        cameraManager.registerTorchCallback(callback, null)
++    }
++
++    private fun getRearFlashCameraId(): String? {
++        rearCameraId?.let { return it }
++        // The provider may register after the service starts or after cameraserver restarts.
++        return runCatching {
++                cameraManager.cameraIdList.firstOrNull { cameraId ->
++                    val characteristics = cameraManager.getCameraCharacteristics(cameraId)
++                    characteristics.get(CameraCharacteristics.LENS_FACING) ==
++                        CameraCharacteristics.LENS_FACING_BACK &&
++                        characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
++                }
++            }
++            .getOrNull()
++            .also { rearCameraId = it }
++    }
++
+     @Synchronized
+     override fun updateState() {
+         val enabled = sharedPreferences.getBoolean(GESTURE_CHOP_CHOP_KEY, true)
+@@ -93,7 +100,7 @@ class ChopForTorch(
+                     VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE)
+                 )
+ 
+-                rearCameraId?.let { id ->
++                getRearFlashCameraId()?.let { id ->
+                     runCatching {
+                         cameraManager.setTorchMode(id, !torchEnabled)
+                         torchEnabled = !torchEnabled
+
+base-commit: 69045a18c3ab732db78cdbbf7592fd55fbdb3919
+-- 
+2.56.1
+

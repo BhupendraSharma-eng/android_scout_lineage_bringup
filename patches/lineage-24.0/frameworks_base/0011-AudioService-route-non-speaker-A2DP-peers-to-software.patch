@@ -1,0 +1,79 @@
+From fe5d506b8c9d2a7a68831ea92cf09346d9fde7d3 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:56:37 +0530
+Subject: [PATCH] AudioService: route non-speaker A2DP peers to software on
+ Scout
+
+For the Scout speaker-only policy, use a PCM routing hint for headphones and peers without the loudspeaker class while A2DP offload is enabled. This selects the software Bluetooth module and its stereo spatializer, including when the negotiated codec is SBC or AAC.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ media/java/android/media/AudioSystem.java          |  5 ++++-
+ .../java/com/android/server/audio/BtHelper.java    | 14 ++++++++++++++
+ 2 files changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/media/java/android/media/AudioSystem.java b/media/java/android/media/AudioSystem.java
+index 752ade8..26f28c7 100644
+--- a/media/java/android/media/AudioSystem.java
++++ b/media/java/android/media/AudioSystem.java
+@@ -261,6 +261,8 @@ public class AudioSystem
+     /** @hide */
+     public static final int AUDIO_FORMAT_DEFAULT        = 0;
+     /** @hide */
++    public static final int AUDIO_FORMAT_PCM_16_BIT     = 0x1;
++    /** @hide */
+     public static final int AUDIO_FORMAT_AAC            = 0x04000000;
+     /** @hide */
+     public static final int AUDIO_FORMAT_SBC            = 0x1F000000;
+@@ -286,6 +288,7 @@ public class AudioSystem
+             value = {
+                 AUDIO_FORMAT_INVALID,
+                 AUDIO_FORMAT_DEFAULT,
++                AUDIO_FORMAT_PCM_16_BIT,
+                 AUDIO_FORMAT_AAC,
+                 AUDIO_FORMAT_SBC,
+                 AUDIO_FORMAT_APTX,
+@@ -568,7 +571,7 @@ public class AudioSystem
+                 return "AUDIO_FORMAT_DTS_UHD_P2";
+ 
+             /* Aliases */
+-            case /* AUDIO_FORMAT_PCM_16_BIT        */ 0x1:
++            case AUDIO_FORMAT_PCM_16_BIT:
+                 return "AUDIO_FORMAT_PCM_16_BIT";        // (PCM | PCM_SUB_16_BIT)
+             case /* AUDIO_FORMAT_PCM_8_BIT         */ 0x2:
+                 return "AUDIO_FORMAT_PCM_8_BIT";        // (PCM | PCM_SUB_8_BIT)
+diff --git a/services/core/java/com/android/server/audio/BtHelper.java b/services/core/java/com/android/server/audio/BtHelper.java
+index b104fc0..379437c 100644
+--- a/services/core/java/com/android/server/audio/BtHelper.java
++++ b/services/core/java/com/android/server/audio/BtHelper.java
+@@ -58,6 +58,7 @@ import android.media.BluetoothProfileConnectionInfo;
+ import android.os.Binder;
+ import android.os.Bundle;
+ import android.os.Process;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.text.TextUtils;
+ import android.util.IntArray;
+@@ -912,6 +913,19 @@ public class BtHelper {
+         }
+         Pair<Integer, Boolean> codecAndChanged =
+                 getCodec(device, profile);
++        if (profile == BluetoothProfile.A2DP
++                && SystemProperties.getBoolean("bluetooth.a2dp_offload.speakers_only", false)
++                && SystemProperties.getBoolean("ro.bluetooth.a2dp_offload.supported", false)
++                && !SystemProperties.getBoolean("persist.bluetooth.a2dp_offload.disabled", false)) {
++            BluetoothClass deviceClass = device.getBluetoothClass();
++            if (deviceClass == null
++                    || deviceClass.getDeviceClass()
++                            != BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER) {
++                // Scout's primary A2DP ports match SBC and AAC. PCM selects the Bluetooth
++                // module for peers that must keep the software encoder and spatializer.
++                return new Pair<>(AudioSystem.AUDIO_FORMAT_PCM_16_BIT, codecAndChanged.second);
++            }
++        }
+         if (codecAndChanged.first == AudioSystem.AUDIO_FORMAT_DEFAULT) {
+             AudioService.sDeviceLogger.enqueue(new EventLogger.StringEvent(
+                     "getCodec DEFAULT from " + source + " fallback to "
+-- 
+2.56.1
+

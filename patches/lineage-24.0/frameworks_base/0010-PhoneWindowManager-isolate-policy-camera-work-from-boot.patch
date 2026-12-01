@@ -1,0 +1,234 @@
+From 0db82321cbead1402ab57166a67ac7229270d975 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:06:38 +0530
+Subject: [PATCH] PhoneWindowManager: isolate policy camera work from boot
+
+CameraManager connects synchronously during both callback registrations. A late provider can hold cameraserver behind codec-list generation while WindowManager waits for policy init on android.ui.
+
+Use a dedicated handler for registration, callback delivery and torch operations. Keep callback identity stable so CameraManager can reconnect after service death and policy can retry interrupted registration.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../server/policy/PhoneWindowManager.java     | 98 +++++++++++++------
+ 1 file changed, 67 insertions(+), 31 deletions(-)
+
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae5..bbc5b38d 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -179,6 +179,7 @@ import android.os.Bundle;
+ import android.os.DeviceIdleManager;
+ import android.os.FactoryTest;
+ import android.os.Handler;
++import android.os.HandlerThread;
+ import android.os.IBinder;
+ import android.os.Looper;
+ import android.os.Message;
+@@ -806,18 +807,23 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     private static final int MSG_SET_DEFERRED_KEY_ACTIONS_EXECUTABLE = 27;
+ 
+     // Lineage additions
+-    private static final int MSG_TOGGLE_TORCH = 100;
+     private static final int MSG_CAMERA_LONG_PRESS = 101;
++    private static final long CAMERA_CALLBACK_RETRY_DELAY_MS = 1000;
+ 
++    private Handler mCameraHandler;
++    // Camera callbacks, torch operations and the torch alarm are serialized on mCameraHandler.
+     private CameraManager mCameraManager;
++    private final TorchModeCallback mTorchCallback = new TorchModeCallback();
++    private final Runnable mToggleTorch = this::toggleTorch;
+     private String mRearFlashCameraId;
+     private boolean mTorchLongPressPowerEnabled;
+-    private boolean mTorchEnabled;
+-    private int mTorchTimeout;
++    private volatile boolean mTorchEnabled;
++    private volatile int mTorchTimeout;
+     private PendingIntent mTorchOffPendingIntent;
+ 
+     private boolean mLongSwipeDown;
+-    private CameraAvailbilityListener mCameraAvailabilityListener;
++    private final CameraAvailabilityListener mCameraAvailabilityListener =
++            new CameraAvailabilityListener();
+     private ScreenshotHelper mScreenshotHelper;
+ 
+     private class PolicyHandler extends Handler {
+@@ -906,9 +912,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                     mDeferredKeyActionExecutor.setActionsExecutable(keyCode, downTime);
+                     mSingleKeyGestureDetector.notifyUnhandledKey(keyCode, downTime);
+                     break;
+-                case MSG_TOGGLE_TORCH:
+-                    toggleTorch();
+-                    break;
+                 case MSG_CAMERA_LONG_PRESS:
+                     mIsLongPress = true;
+                     break;
+@@ -1716,12 +1719,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                 mPowerKeyHandled = true;
+                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS_POWER_BUTTON,
+                         "Power - Long Press - Toggle torch");
+-                // Toggle torch state asynchronously to help protect against
+-                // a misbehaving cameraservice from blocking systemui.
+-                mHandler.removeMessages(MSG_TOGGLE_TORCH);
+-                Message msg = mHandler.obtainMessage(MSG_TOGGLE_TORCH);
+-                msg.setAsynchronous(true);
+-                msg.sendToTarget();
++                mCameraHandler.removeCallbacks(mToggleTorch);
++                mCameraHandler.post(mToggleTorch);
+                 break;
+         }
+     }
+@@ -2693,10 +2692,14 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+ 
+         // Lineage additions
+         mAlarmManager = mContext.getSystemService(AlarmManager.class);
+-        mCameraManager = (CameraManager) mContext.getSystemService(Context.CAMERA_SERVICE);
+-        mCameraManager.registerTorchCallback(new TorchModeCallback(), mHandler);
+-        mCameraAvailabilityListener = new CameraAvailbilityListener();
+-        mCameraManager.registerAvailabilityCallback(mCameraAvailabilityListener, mHandler);
++        if (mCameraHandler == null) {
++            // Either registration can synchronously connect to cameraserver. Keep that work
++            // and subsequent camera calls off the policy looper.
++            HandlerThread cameraThread = new HandlerThread("android.policy.camera");
++            cameraThread.start();
++            mCameraHandler = new Handler(cameraThread.getLooper());
++            mCameraHandler.post(this::registerCameraCallbacks);
++        }
+ 
+         mModifierShortcutManager = new ModifierShortcutManager(mContext,
+                 UserHandle.of(mCurrentUserId));
+@@ -2897,13 +2900,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         BroadcastReceiver torchReceiver = new BroadcastReceiver() {
+             @Override
+             public void onReceive(Context context, Intent intent) {
+-                mTorchOffPendingIntent = null;
+-                if (mTorchEnabled) {
+-                    mHandler.removeMessages(MSG_TOGGLE_TORCH);
+-                    Message msg = mHandler.obtainMessage(MSG_TOGGLE_TORCH);
+-                    msg.setAsynchronous(true);
+-                    msg.sendToTarget();
+-                }
++                mCameraHandler.post(() -> {
++                    mTorchOffPendingIntent = null;
++                    if (mTorchEnabled) {
++                        mCameraHandler.removeCallbacks(mToggleTorch);
++                        toggleTorch();
++                    }
++                });
+             }
+         };
+         filter = new IntentFilter();
+@@ -7381,6 +7384,23 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         mHandler.getLooper().dump(new PrintWriterPrinter(pw), prefix + "  ");
+     }
+ 
++    private void registerCameraCallbacks() {
++        mCameraManager = mContext.getSystemService(CameraManager.class);
++        if (mCameraManager == null) {
++            return;
++        }
++        try {
++            // CameraManager keeps these callback instances and reconnects on service death.
++            mCameraManager.registerAvailabilityCallback(mCameraAvailabilityListener, mCameraHandler);
++            mCameraManager.registerTorchCallback(mTorchCallback, mCameraHandler);
++        } catch (IllegalStateException e) {
++            // CameraManager may fail its initial synchronous setup before adding a callback.
++            // Retrying with the same callback instances is safe after partial registration.
++            Slog.w(TAG, "Failed to register policy camera callbacks; retrying", e);
++            mCameraHandler.postDelayed(this::registerCameraCallbacks, CAMERA_CALLBACK_RETRY_DELAY_MS);
++        }
++    }
++
+     private void cancelTorchOff() {
+         if (mTorchOffPendingIntent != null) {
+             mAlarmManager.cancel(mTorchOffPendingIntent);
+@@ -7389,6 +7409,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     }
+ 
+     private void toggleTorch() {
++        if (mCameraManager == null) {
++            return;
++        }
+         cancelTorchOff();
+         final boolean origEnabled = mTorchEnabled;
+         try {
+@@ -7397,18 +7420,19 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                 mCameraManager.setTorchMode(rearFlashCameraId, !mTorchEnabled);
+                 mTorchEnabled = !mTorchEnabled;
+             }
+-        } catch (CameraAccessException e) {
+-            // Ignore
++        } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
++            // Camera service or the selected camera may have disappeared.
+         }
+         // Setup torch off alarm
+-        if (mTorchEnabled && !origEnabled && mTorchTimeout > 0) {
++        final int torchTimeout = mTorchTimeout;
++        if (mTorchEnabled && !origEnabled && torchTimeout > 0) {
+             Intent torchOff = new Intent(ACTION_TORCH_OFF);
+             torchOff.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY
+                     | Intent.FLAG_RECEIVER_FOREGROUND);
+             mTorchOffPendingIntent = PendingIntent.getBroadcast(mContext, 0, torchOff,
+                     PendingIntent.FLAG_IMMUTABLE);
+             mAlarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+-                    SystemClock.elapsedRealtime() + mTorchTimeout * 1000, mTorchOffPendingIntent);
++                    SystemClock.elapsedRealtime() + torchTimeout * 1000L, mTorchOffPendingIntent);
+         }
+     }
+ 
+@@ -7430,7 +7454,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     private class TorchModeCallback extends CameraManager.TorchCallback {
+         @Override
+         public void onTorchModeChanged(String cameraId, boolean enabled) {
+-            if (!cameraId.equals(mRearFlashCameraId)) return;
++            try {
++                if (!cameraId.equals(getRearFlashCameraId())) return;
++            } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
++                // The camera may disappear before its queued callback runs.
++                return;
++            }
+             mTorchEnabled = enabled;
+             if (!mTorchEnabled) {
+                 cancelTorchOff();
+@@ -7440,6 +7469,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         @Override
+         public void onTorchModeUnavailable(String cameraId) {
+             if (!cameraId.equals(mRearFlashCameraId)) return;
++            mRearFlashCameraId = null;
+             mTorchEnabled = false;
+             cancelTorchOff();
+         }
+@@ -7795,7 +7825,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         return false;
+     }
+ 
+-    private class CameraAvailbilityListener extends CameraManager.AvailabilityCallback {
++    private class CameraAvailabilityListener extends CameraManager.AvailabilityCallback {
+         private final Set<String> mCameraInUse = Collections.synchronizedSet(new HashSet<>());
+ 
+         @Override
+@@ -7803,13 +7833,19 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             mCameraInUse.remove(cameraId);
+         }
+ 
++        @Override
++        public void onCameraRemoved(String cameraId) {
++            mCameraInUse.remove(cameraId);
++        }
++
+         @Override
+         public void onCameraUnavailable(String cameraId) {
+             try {
+                 // check if the camera id is still valid
+                 mCameraManager.getCameraCharacteristics(cameraId);
+             } catch (Exception e) {
+-                // camera id is no longer valid, ignore
++                // The camera may have gone away, including on cameraserver death.
++                mCameraInUse.remove(cameraId);
+                 return;
+             }
+             mCameraInUse.add(cameraId);
+
+base-commit: 2741f5cea2a379198dd644a794e191d6c635381a
+-- 
+2.56.1
+

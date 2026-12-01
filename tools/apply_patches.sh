@@ -8,6 +8,7 @@ for d in "$here"/*/; do
   proj=$(basename "$d"); path=${proj//_//}            # frameworks_av -> frameworks/av
   [ "$proj" = packages_apps_Launcher3 ] && path=packages/apps/Launcher3
   [ "$proj" = packages_modules_Bluetooth ] && path=packages/modules/Bluetooth
+  [ "$proj" = hardware_motorola ] && path=hardware/motorola
   [ "$proj" = lineage-sdk ] && path=lineage-sdk
   echo "== $path"
   git -C "$tree/$path" am -3 "$d"*.patch || { echo "conflict in $path: resolve, then git am --continue"; exit 1; }
