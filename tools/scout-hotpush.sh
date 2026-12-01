@@ -27,9 +27,12 @@ adbs() { adb ${SERIAL:+-s "$SERIAL"} "$@"; }
 [ $# -ge 1 ] || die "usage: $0 [--restart none|framework|service:<name>|bluetooth|reboot] <module>..."
 MODULES=("$@")
 
+[[ "$(adbs shell getprop ro.build.type | tr -d '\r')" == userdebug ]] ||
+  die "hot-push requires a userdebug Scout development build"
+
 echo ">> building ${MODULES[*]} on $SERVER"
 ssh "$SERVER" "cd ~/$TREE && export SCOUT_GAPPS=true BUILD_USERNAME=bhupendra BUILD_HOSTNAME=scout-build && \
-  source build/envsetup.sh >/dev/null && breakfast scout >/dev/null && m ${MODULES[*]} 2>&1 | tail -3"
+  source build/envsetup.sh >/dev/null && breakfast scout userdebug >/dev/null && m ${MODULES[*]} 2>&1 | tail -3"
 
 echo ">> resolving installed files"
 FILES=$(ssh "$SERVER" "cd ~/$TREE && python3 - ${MODULES[*]} <<'PY'

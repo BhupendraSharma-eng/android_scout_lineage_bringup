@@ -1,4 +1,14 @@
 #!/bin/bash
-bash ~/scout_build/reextract.sh > ~/scout_build/conflicts.log 2>&1
-grep -q "SOONG OK" ~/scout_build/conflicts.log || { echo "VERIFY FAILED"; exit 1; }
-cd ~/android/lineage && export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache WITH_ADB_INSECURE=true && source build/envsetup.sh >/dev/null && breakfast scout >/dev/null 2>&1 && mka selinux_policy > ~/scout_build/sepolicy.log 2>&1 && echo "POLICY OK" || echo "POLICY FAILED"
+# Compile the assembled user system and recovery policy with neverallows enabled.
+cd ~/android/lineage || exit 1
+unset WITH_ADB_INSECURE SELINUX_IGNORE_NEVERALLOWS
+export SCOUT_GAPPS=true
+if source build/envsetup.sh >/dev/null && breakfast scout user &&
+   [[ "$(get_build_var TARGET_BUILD_VARIANT)" == user ]] &&
+   [[ "$(get_build_var SELINUX_IGNORE_NEVERALLOWS)" != true ]] &&
+   mka selinux_policy sepolicy_neverallows sepolicy.recovery > ~/scout_build/sepolicy.log 2>&1; then
+  echo "USER POLICY OK"
+else
+  echo "USER POLICY FAILED"
+  exit 1
+fi

@@ -30,7 +30,7 @@ def needed(p):
     return re.findall(r'\(NEEDED\)\s+Shared library: \[([^\]]+)\]', out)
 
 def soong():
-    r = subprocess.run(['bash', '-c', f'cd {SRC} && source build/envsetup.sh >/dev/null && breakfast scout >/dev/null 2>&1 && m nothing'],
+    r = subprocess.run(['bash', '-c', f'cd {SRC} && unset WITH_ADB_INSECURE && source build/envsetup.sh >/dev/null && breakfast scout user >/dev/null 2>&1 && m nothing'],
                        capture_output=True, text=True)
     open(os.path.expanduser('~/scout_build/soong_iter.log'), 'w').write(r.stdout + r.stderr)
     return r.returncode, r.stdout + r.stderr

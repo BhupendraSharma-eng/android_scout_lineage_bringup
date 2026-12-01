@@ -3,8 +3,8 @@
 sudo touch /var/lib/scout-keepalive
 trap 'sudo rm -f /var/lib/scout-keepalive' EXIT
 cd ~/android/lineage
-source build/envsetup.sh >/dev/null
-breakfast scout >/dev/null 2>&1
+unset WITH_ADB_INSECURE
+source build/envsetup.sh >/dev/null && breakfast scout user >/dev/null 2>&1 || exit 1
 DROP=~/scout_build/dropped.txt; touch $DROP
 for i in $(seq 1 15); do
   m nothing > ~/scout_build/soong_iter.log 2>&1 && { echo "iter $i: soong analysis OK"; break; }

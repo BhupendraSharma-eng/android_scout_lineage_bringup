@@ -5,6 +5,10 @@
 # `adb enable-verity` + reboot) restores the original read-only partitions.
 set -euo pipefail
 adbs() { adb ${ANDROID_SERIAL:+-s "$ANDROID_SERIAL"} "$@"; }
+if [[ "$(adbs shell getprop ro.build.type | tr -d '\r')" != userdebug ]]; then
+    echo "Hot-push requires a userdebug Scout development build" >&2
+    exit 1
+fi
 adbs root >/dev/null; adbs wait-for-device
 adbs disable-verity
 adbs reboot; adbs wait-for-device

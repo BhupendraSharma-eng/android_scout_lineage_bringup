@@ -81,6 +81,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('image_dir'); ap.add_argument('stock_dir')
     ap.add_argument('--stock-super-dir', help='dir with stock *_a.img logical images (to estimate slot b usage)')
+    ap.add_argument('--user-build', action='store_true', help='require user build properties')
     ap.add_argument('--group-size', type=int, default=14493417472)
     a = ap.parse_args()
     I = lambda n: os.path.join(a.image_dir, n)
@@ -117,7 +118,7 @@ def main():
         names = [f[0] for f in vb.get('fragments', [])]
         res('PASS' if len(names) >= 2 else 'WARN', f'vendor_boot ramdisk fragments: {vb.get("fragments")} (stock {svb.get("fragments")})')
         bc = vb.get('bootconfig', '')
-        res('PASS' if 'androidboot.selinux=permissive' in bc else 'WARN', f'bootconfig: {bc.strip()!r}')
+        res('FAIL' if 'androidboot.selinux=permissive' in bc else 'PASS', 'vendor_boot SELinux bootconfig')
     elif not svb:
         res('WARN', 'stock vendor_boot.img not found; header comparison skipped')
 
@@ -126,7 +127,8 @@ def main():
         if os.path.exists(I(f'{name}.img')):
             fl = vbmeta_flags(I(f'{name}.img'))
             if fl is None: res('FAIL', f'{name}.img is not a vbmeta image'); continue
-            res('PASS' if (name != 'vbmeta' or fl & 1) else 'WARN', f'{name}.img flags={fl} (hashtree disabled={bool(fl & 1)})')
+            res('FAIL' if fl & ~1 or (name != 'vbmeta' and fl) else 'PASS',
+                f'{name}.img flags={fl} (hashtree disabled={bool(fl & 1)})')
 
     # 4. logical images fit the super group (with and without stock slot b kept)
     logical = ['system', 'system_ext', 'product', 'vendor', 'vendor_dlkm', 'system_dlkm', 'odm']
@@ -149,8 +151,13 @@ def main():
     bp = I('system/build.prop')
     if os.path.exists(bp):
         props = dict(l.strip().split('=', 1) for l in open(bp, errors='ignore') if '=' in l and not l.startswith('#'))
-        res('PASS' if props.get('ro.debuggable') == '1' else 'WARN', f"ro.debuggable={props.get('ro.debuggable')} (1 wanted for bring-up)")
+        variant = props.get('ro.system.build.type')
+        debuggable = props.get('ro.debuggable')
+        res('FAIL' if a.user_build and (variant != 'user' or debuggable != '0') else 'PASS',
+            f'ro.system.build.type={variant} ro.debuggable={debuggable}')
         print(f"       fingerprint {props.get('ro.system.build.fingerprint') or props.get('ro.build.fingerprint')}")
+    elif a.user_build:
+        res('FAIL', 'system/build.prop missing')
     print('RESULT:', 'OK' if ok else 'FAILED')
     sys.exit(0 if ok else 1)
 

@@ -1,6 +1,5 @@
 #!/bin/bash
-# Build the release on the build server, upload it to SourceForge straight from the
-# server, and add it to the Updater feed (github.com/motorola-scout/ota).
+# Publish the qualified GApps user build staged by release.sh and update the OTA feed.
 #
 #   SF_USER=<sourceforge user> tools/build_server/publish_release.sh
 #
@@ -16,18 +15,17 @@ OTA_REPO=${OTA_REPO:-$HOME/Projects/motorola_scout_ota}
 KEY=${SF_KEY:-$HOME/.ssh/scout_sourceforge_release}
 LOG=${LOG:-$HOME/scout_release.log}; exec >>"$LOG" 2>&1
 
-echo "== $(date -u +%FT%TZ) fixbuild"
-ssh scout-build 'sudo touch /var/lib/scout-keepalive; bash ~/scout_build/fixbuild.sh'; echo "fixbuild exit=$?"
-Z=$(ssh scout-build 'ls -t ~/android/lineage/out/target/product/scout/lineage-24.0-*-UNOFFICIAL-scout.zip | head -1')
-echo "zip=$Z"; [ -n "$Z" ] || { echo "no zip built; stopping"; exit 1; }
-# Keep target-files of every release: they are the base for incremental OTAs.
-ssh scout-build "mkdir -p ~/ota_bases && cd ~/android/lineage/out/target/product/scout/obj/PACKAGING/target_files_intermediates/lineage_scout-target_files && zip -qr -1 ~/ota_bases/target_files-\$(basename $Z .zip).zip ."
-
+Z=$(ssh scout-build 'cd ~/release/gapps && sha256sum -c SHA256SUMS >/dev/null || exit 1
+  set -- lineage-24.0-*-UNOFFICIAL-scout.zip
+  [ "$#" = 1 ] && [ -f "$1" ] || exit 1
+  metadata=$(unzip -p "$1" META-INF/com/android/metadata) || exit 1
+  printf "%s\n" "$metadata" | grep -Eq "^post-build=[^[:space:]]*:user/release-keys$" || exit 1
+  printf "%s/%s\n" "$PWD" "$1"') || { echo "No validated staged Scout user OTA"; exit 1; }
+echo "zip=$Z"
 F=$(basename "$Z"); DIR=$(date +%Y%m%d); OUT=$(dirname "$Z")
 eval "$(ssh-agent -s)" >/dev/null; ssh-add -q "$KEY"
 scp -q "${KEY%/*}/scout_sourceforge_known_hosts" scout-build:.ssh/sf_known_hosts
-ssh scout-build "cd $OUT && sha256sum $F > SHA256SUMS"
-ssh -A -o ControlPath=none -o ControlMaster=no scout-build "sudo touch /var/lib/scout-keepalive; cd $OUT && printf -- '-mkdir /home/frs/project/$SF_PROJECT/%s\nput %s /home/frs/project/$SF_PROJECT/%s/\nput SHA256SUMS /home/frs/project/$SF_PROJECT/%s/\n' $DIR $F $DIR $DIR | sftp -b - -o UserKnownHostsFile=~/.ssh/sf_known_hosts $SF_USER@frs.sourceforge.net"
+ssh -A -o ControlPath=none -o ControlMaster=no scout-build "sudo touch /var/lib/scout-keepalive; cd $OUT && printf -- '-mkdir /home/frs/project/$SF_PROJECT/%s\nput %s /home/frs/project/$SF_PROJECT/%s/\nput boot.img /home/frs/project/$SF_PROJECT/%s/\nput init_boot.img /home/frs/project/$SF_PROJECT/%s/\nput vendor_boot.img /home/frs/project/$SF_PROJECT/%s/\nput dtbo.img /home/frs/project/$SF_PROJECT/%s/\nput vbmeta.img /home/frs/project/$SF_PROJECT/%s/\nput SHA256SUMS /home/frs/project/$SF_PROJECT/%s/\n' $DIR $F $DIR $DIR $DIR $DIR $DIR $DIR $DIR | sftp -b - -o UserKnownHostsFile=~/.ssh/sf_known_hosts $SF_USER@frs.sourceforge.net"
 rc=$?; echo "upload exit=$rc"; ssh-agent -k >/dev/null
 [ $rc = 0 ] || exit 1
 

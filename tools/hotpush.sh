@@ -28,9 +28,14 @@ while [ $# -gt 0 ]; do
 done
 [ ${#FILES[@]} -gt 0 ] || { echo "usage: $0 [--build targets] <device path>..." >&2; exit 1; }
 
+if [[ "$(adb shell getprop ro.build.type | tr -d '\r')" != userdebug ]]; then
+    echo "Hot-push requires a userdebug Scout development build" >&2
+    exit 1
+fi
+
 if [ -n "$BUILD" ]; then
     echo "==> m $BUILD (on $HOST)"
-    ssh "$HOST" "cd ~/android/lineage && source build/envsetup.sh >/dev/null && breakfast scout >/dev/null && m $BUILD" \
+    ssh "$HOST" "cd ~/android/lineage && source build/envsetup.sh >/dev/null && breakfast scout userdebug >/dev/null && m $BUILD" \
         > "$STAGE.build.log" 2>&1 || { tail -30 "$STAGE.build.log"; exit 1; }
 fi
 
