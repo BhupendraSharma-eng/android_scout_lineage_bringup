@@ -33,16 +33,17 @@ curl -o .repo/local_manifests/scout.xml \
 gh auth setup-git            # the kernel and vendor repos are private
 repo sync -c -j$(nproc)
 
+unset WITH_ADB_INSECURE
+export SCOUT_GAPPS=true
 source build/envsetup.sh
-breakfast scout
-mka bacon                    # vanilla
-SCOUT_GAPPS=true mka bacon   # with MindTheGapps (after `m installclean`)
+breakfast scout user
+m installclean && mka bacon
 ```
 
 Release builds are signed with your own keys in `vendor/lineage-priv/keys` (never committed;
 see the LineageOS "Signing builds" wiki). Keep the same keys for every build, or OTA updates over an
-existing install fail. `tools/build_server/release.sh` builds both variants and writes zips, fastboot
-images and `SHA256SUMS`.
+existing install fail. `tools/build_server/release.sh` stages the GApps user OTA, matching
+fastboot images and `SHA256SUMS`.
 
 ## Porting to another ROM
 
@@ -66,7 +67,7 @@ images and `SHA256SUMS`.
 | `manifest/scout.xml` | Local manifest for all repos above |
 | `patches/lineage-24.0/` | `git format-patch` series of every platform change (same commits as the forks) |
 | `patches/*.patch` | Kernel manifest patches from the 23.2 Kleaf work (unused on 24.0) |
-| `tools/build_server/` | `build.sh` (bring-up userdebug), `release.sh` (both release variants), `images.sh` (images only) |
+| `tools/build_server/` | `build.sh` (user OTA), `release.sh` (signed GApps user OTA and images), `images.sh` (images only) |
 | `tools/` | Prebuilt/blob extraction, blob-list generator, flashing helpers, AWS build server access |
 | `docs/` | Status, findings, roadmap |
 | `INSTALL-lineage-24.0.md` | End-user install guide |

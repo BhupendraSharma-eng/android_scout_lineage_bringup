@@ -1,18 +1,28 @@
 # LineageOS 24.0 (Android 17) for the Motorola Edge 60 Fusion (`scout`)
 
-Unofficial build · 2026-11-29 · SELinux enforcing · signed with release keys
+Unofficial LineageOS 24.0 · GApps · Android user build · SELinux enforcing
 
-> **Warning:** Installing a custom ROM erases all data on the phone and needs an unlocked bootloader.
+> A first install requires an unlocked bootloader and erases all data on the phone.
 > Unlocking can void your warranty. You do this at your own risk. Read the whole guide before you start.
 
 ---
 
 ## 1. Which file do I download?
 
-There are two builds. Pick **one**:
+Download the current GApps OTA zip and `SHA256SUMS` from the same release folder. This
+release includes Google Play services, the Play Store and Setup Wizard. Additional
+GApps packages are unnecessary. Existing Scout GApps users should follow section 4.5.
+Switching from an older vanilla build to GApps requires a clean install.
 
-| Variant | File | Size | What's inside |
-|---|---|---|---|
+For a first install, download `boot.img`, `init_boot.img`, `vendor_boot.img`, `dtbo.img`
+and `vbmeta.img` from that same release folder. Check the downloaded files against
+`SHA256SUMS` before installation. With all six files present, run:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+---|---|---|---|
 | **GApps** | `lineage-24.0-20261129-UNOFFICIAL-scout-gapps.zip` | 2.4 GB | LineageOS plus a lean Google set: Play Store, Play Services, Google Setup Wizard, backup/restore, contacts/calendar sync and the Gboard libraries. No Google Assistant, Feedback, Wellbeing, Android Auto stub, TalkBack or Markup. |
 | **Vanilla** | `lineage-24.0-20261129-UNOFFICIAL-scout-vanilla.zip` | 2.2 GB | Pure LineageOS, with no Google apps. |
 
@@ -50,7 +60,7 @@ sha256sum -c SHA256SUMS
   - The Aperture camera with access to every lens.
 - **Video:** hardware VP9, HEVC and H.264 decoding.
 - **Battery:** charging control, including charge limit and bypass charging.
-- **Security:** SELinux enforcing, release-key signed and verified boot.
+- **Security** uses enforcing SELinux, file-based encryption and project release-key signing for OTAs. The bootloader must remain unlocked (orange state). dm-verity is disabled in this release. Some apps may require a locked, certified device.
 - **Updates:** future builds install as A/B (seamless) updates.
 - **Performance:** zram with zstd compression and tuned read-ahead.
 
@@ -116,7 +126,7 @@ On Windows PowerShell, use the same partition list with a `foreach` loop. Only t
 ### 4.4 Install LineageOS
 
 1. Boot the phone into fastboot mode. Either run `adb reboot bootloader`, or hold **Volume Down + Power** with the phone off.
-2. From the variant folder you downloaded, flash the five images:
+2. From the release folder you downloaded, flash the five images:
    ```
    fastboot flash boot boot.img
    fastboot flash init_boot init_boot.img
@@ -128,10 +138,9 @@ On Windows PowerShell, use the same partition list with a `foreach` loop. Only t
    - Use the Volume keys to select **Recovery mode** in the bootloader menu, then press **Power**.
    - Or, from the computer, run `fastboot reboot recovery`.
 4. In recovery, tap **Factory reset › Format data / factory reset** and confirm. This removes encryption and all data.
-5. Go back, tap **Apply update › Apply from ADB**, then on the computer run the line for your variant:
+5. Go back, tap **Apply update › Apply from ADB**, then on the computer sideload the GApps OTA zip:
    ```
-   adb sideload lineage-24.0-20261129-UNOFFICIAL-scout-gapps.zip
-   adb sideload lineage-24.0-20261129-UNOFFICIAL-scout-vanilla.zip
+   adb sideload lineage-24.0-YYYYMMDD-UNOFFICIAL-scout.zip
    ```
    - The computer may stop at about 47% and print `Total xfer: 1.00x`. That's normal.
    - Wait until the phone says the install completed ("Step 2/2" / "Install completed with status 0").
@@ -140,20 +149,20 @@ On Windows PowerShell, use the same partition list with a `foreach` loop. Only t
 
 ### 4.5 Updating to a newer build (keeps your data)
 
-1. Download the newer zip of the **same variant**.
-2. Reboot to recovery:
-   ```
-   adb reboot recovery
-   ```
-3. Tap **Apply update › Apply from ADB**, then sideload the new zip:
-   ```
-   adb sideload <new-zip>
-   ```
-4. Tap **Reboot system now**.
+Back up your data. On the previous Scout GApps build, open **Settings › System › Updater**,
+refresh the list, download the newer signed GApps update and tap **Install**. Reboot when
+Updater prompts you. Let the phone finish its first boot and the update finish merging
+before making further boot changes. You can also import the signed zip using Updater’s
+local update option. For an already-rooted phone, see section 5.1.
 
-There's no need to flash the fastboot images or format data for an update.
+The migration from the 20261201 GApps userdebug build uses a full OTA and keeps data
+after the project qualifies the update. Normal USB debugging still uses host authorization.
+An existing authorized host may need to be authorized again. Android user builds run
+ADB as the shell user and omit LineageOS Rooted debugging.
 
-To **switch variants** (GApps ↔ vanilla), repeat section 4.4 including **Format data**. Switching without wiping leaves broken app data behind.
+On the same Scout GApps release channel you can also sideload the signed zip from
+Lineage Recovery via **Apply update › Apply from ADB**. Leave formatting and the
+first-install fastboot images for clean installs.
 
 ### 4.6 Going back to stock
 
@@ -167,18 +176,60 @@ To **switch variants** (GApps ↔ vanilla), repeat section 4.4 including **Forma
 - **The phone boots back into recovery or the bootloader:** the firmware on the two slots doesn't match. Redo the slot-matching step in 4.3, then reinstall (4.4).
 - **No mobile signal after installing:** the phone is probably on firmware other than A171VCH.41-15, or the two slots don't match. Flash the A171VCH.41-15 firmware to both slots (4.3) and reinstall.
 - **`adb sideload` says "no devices" or "unauthorized":** make sure recovery is showing **Apply from ADB**. On Windows, reinstall the USB drivers.
-- **The recovery shows a signature warning:** this happens if you're coming from another custom recovery. Choose **Yes** to continue. The zip is signed with this project's own release keys.
-- **Root:** not included. Magisk or KernelSU (LKM mode, by patching `init_boot.img`) can be added after installation; you do this at your own risk.
-- **Reporting bugs:** say which variant you have, your phone model (e.g. XT2503-2) and your firmware version. Attach the output of:
-  ```
-  adb logcat -b all -d > logcat.txt
-  adb shell dmesg > dmesg.txt
-  ```
-  `adb shell dmesg` needs **Settings › System › Developer options › Rooted debugging** turned on.
+- **Recovery signature warning** on an existing Scout GApps install means you should stop and check the OTA, release channel and recovery before proceeding.
+- For a bug report, include your Scout model, firmware and LineageOS build. Capture `adb bugreport scout-bugreport.zip` from an authorized host and review it for personal information before sharing.
+
+### 5.1 Optional KernelSU after a successful update
+
+1. On the clean user build, check **Settings › About phone › Android version** and
+   `adb shell uname -r`. This release uses Motorola’s kernel
+   `6.1.157-android14-11-g14047afecd8b-ab16012876` (KMI `6.1-android14-11`).
+   KernelSU calls the arm64 module family `android14-6.1`. Use the official Manager
+   and the matching LKM from the same KernelSU release. If Manager reports the
+   device unsupported or the kernel differs, stop and check compatibility.
+   [KernelSU downloads](https://github.com/tiann/KernelSU/releases)
+2. Download and checksum the **pristine LineageOS `init_boot.img` for the exact
+   installed build** and save it on your computer for recovery. Copy it locally to the
+   phone. In Manager choose **Install › Select a file**, choose that image and use
+   LKM mode. Copy the resulting patched IMG back to the computer as
+   `scout-init_boot-ksu.img`. Scout’s `boot.img` holds the kernel. Its generic
+   ramdisk is in `init_boot.img`.
+3. Record `adb shell getprop ro.boot.slot_suffix`, then use local USB to run
+   `adb reboot bootloader` and `fastboot getvar current-slot`. Require the slot to
+   match Android’s slot suffix (`_a` → `a`, `_b` → `b`). Flash the corresponding
+   **one** partition, then reboot.
+   ```sh
+   # Slot a example. For slot b, use init_boot_b.
+   fastboot flash init_boot_a scout-init_boot-ksu.img
+   fastboot reboot
+   ```
+4. Verify Manager reports KernelSU installed in LKM mode. Test root only from an app
+   you explicitly authorize. `adb shell id` should still report UID 2000 and
+   `adb shell getenforce` should report `Enforcing`. For a boot failure, return to
+   bootloader fastboot and flash the saved pristine image to the **same slot** using
+   `fastboot flash init_boot_a init_boot.img` (use `init_boot_b` for slot b).
+   Keep the bootloader unlocked and leave `boot`, `vendor_boot` and `vbmeta` alone.
+
+A full OTA writes the new slot’s pristine `init_boot`. The recommended Scout path is
+to boot the new build unrooted, let its merge finish, and repeat these steps with that
+build’s pristine image. Use full OTAs for this workflow. An incremental OTA may reject
+a patched source partition. Restoring the exact pristine source image before applying
+an incremental OTA is required in that case. KernelSU Manager can install to the
+inactive slot after Updater says **Reboot**, when the device is already rooted and the
+target slot and KMI have been qualified. Scout’s inactive-slot path still needs testing.
+[KernelSU installation and OTA guide](https://kernelsu.org/guide/installation.html)
 
 ---
 
-## 6. Source code
+## 6. Release announcement wording
+
+LineageOS 24.0 for Scout is an unofficial Android user build. It uses project release-key
+signing for OTAs, enforcing SELinux and file-based encryption. The bootloader stays
+unlocked (orange state) and dm-verity is disabled. Users on the prior Scout GApps build
+can use the full signed GApps update in Updater after qualification. Root is optional
+after installation using KernelSU LKM on the matching release’s `init_boot.img`.
+
+## 7. Source code
 
 - Device tree, patches and build tooling (branch `main`): <https://github.com/motorola-scout/android_scout_lineage_bringup>
 - LineageOS: <https://github.com/LineageOS>
