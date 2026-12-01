@@ -1,7 +1,7 @@
 From 6b49338409a18f3bb46986641e19b2ca09600d8e Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sun, 29 Nov 2026 12:48:00 +0530
-Subject: [PATCH 5/7] SystemUI: start Moto optical UDFPS from zero-tap wake
+Subject: [PATCH 5/9] SystemUI: start Moto optical UDFPS from zero-tap wake
  gestures
 
 Listen for the wake-up dt-gesture sensor during keyguard authentication. Gate the gesture on the selected user setting and wait for the display power transition before enabling optical HBM. Cancel deferred capture on release or overlay teardown.

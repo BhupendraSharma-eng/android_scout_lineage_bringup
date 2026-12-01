@@ -1,0 +1,78 @@
+From 06a794219a71ae989e13740dbad93a02861f939f Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:06:02 +0530
+Subject: [PATCH 2/3] Bluetooth: retry classic HID discovery with SDP
+ attributes
+
+Moto Buds+ return no records to a HID Service Search request even though a combined Search Attribute request for L2CAP returns their HID record and report descriptor. Retry once on an empty search response using the same query as general discovery, then validate the HID record with the existing parser.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ system/bta/hh/bta_hh_cfg.cc  |  4 ++--
+ system/stack/hid/hidh_api.cc | 20 +++++++++++++++++++-
+ 2 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/system/bta/hh/bta_hh_cfg.cc b/system/bta/hh/bta_hh_cfg.cc
+index 2850a4b..f8357bc 100644
+--- a/system/bta/hh/bta_hh_cfg.cc
++++ b/system/bta/hh/bta_hh_cfg.cc
+@@ -30,9 +30,9 @@
+ /* max number of device types supported by BTA */
+ #define BTA_HH_MAX_DEVT_SPT 9
+ 
+-/* size of database for service discovery */
++// The classic HID fallback can receive the same records as general service discovery.
+ #ifndef BTA_HH_DISC_BUF_SIZE
+-#define BTA_HH_DISC_BUF_SIZE BT_DEFAULT_BUFFER_SIZE
++#define BTA_HH_DISC_BUF_SIZE BTA_DM_SDP_DB_SIZE
+ #endif
+ 
+ /* The type of devices supported by BTA HH and corresponding application ID */
+diff --git a/system/stack/hid/hidh_api.cc b/system/stack/hid/hidh_api.cc
+index b17e0da..a2fe383 100644
+--- a/system/stack/hid/hidh_api.cc
++++ b/system/stack/hid/hidh_api.cc
+@@ -57,6 +57,7 @@ using bluetooth::Uuid;
+ tHID_HOST_CTB hh_cb;
+ 
+ static void hidh_search_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result);
++static void hidh_record_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result);
+ 
+ /*******************************************************************************
+  *
+@@ -78,7 +79,8 @@ tHID_STATUS HID_HostGetSDPRecord(const RawAddress& addr, tSDP_DISCOVERY_DB* p_db
+   Uuid uuid_list = Uuid::From16Bit(UUID_SERVCLASS_HUMAN_INTERFACE);
+   if (!get_legacy_stack_sdp_api()->SDP_InitDiscoveryDb(p_db, db_len, 1, &uuid_list, 0, NULL)) {
+     log::warn("Unable to initialize SDP service discovery db peer:{}", addr);
+-  };
++    return HID_ERR_NO_RESOURCES;
++  }
+ 
+   if (get_legacy_stack_sdp_api()->SDP_ServiceSearchRequest(addr, p_db, hidh_search_callback)) {
+     hh_cb.sdp_cback = sdp_cback;
+@@ -116,6 +118,22 @@ static void hidh_get_str_attr(tSDP_DISC_REC* p_rec, uint16_t attr_id, uint16_t m
+ }
+ 
+ static void hidh_search_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result) {
++  if (sdp_result == tSDP_STATUS::SDP_NO_RECS_MATCH) {
++    // Some devices list their HID record in the general L2CAP service search,
++    // but return no handles when queried for the HID UUID alone.
++    auto* db = hh_cb.p_sdp_db;
++    const uint32_t db_len = db->mem_size + sizeof(*db);
++    const Uuid l2cap_uuid = Uuid::From16Bit(UUID_PROTOCOL_L2CAP);
++    const auto* sdp = get_legacy_stack_sdp_api();
++    if (sdp->SDP_InitDiscoveryDb(db, db_len, 1, &l2cap_uuid, 0, nullptr) &&
++        sdp->SDP_ServiceSearchAttributeRequest(bd_addr, db, hidh_record_callback)) {
++      return;
++    }
++  }
++  hidh_record_callback(bd_addr, sdp_result);
++}
++
++static void hidh_record_callback(const RawAddress& bd_addr, tSDP_RESULT sdp_result) {
+   tSDP_DISCOVERY_DB* p_db = hh_cb.p_sdp_db;
+   tSDP_DISC_REC* p_rec;
+   tSDP_DISC_ATTR *p_attr, *p_subattr1, *p_subattr2, *p_repdesc;
+-- 
+2.43.0
+

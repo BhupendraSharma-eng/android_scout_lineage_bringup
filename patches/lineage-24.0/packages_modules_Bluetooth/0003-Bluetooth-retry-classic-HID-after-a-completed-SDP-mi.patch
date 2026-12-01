@@ -1,0 +1,313 @@
+From e6b2cd96993f1ddc230ef6d1ec331b3da93768d6 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 06:00:18 +0530
+Subject: [PATCH 3/3] Bluetooth: retry classic HID after a completed SDP miss
+
+Moto Buds+ can omit HID from both the immediate UUID search and the
+broad Search Attribute fallback, then answer a later normal HID connect.
+Report a completed discovery with no HID UUID separately from errors
+starting discovery, transport failures, and unusable descriptors.
+
+Schedule one HID Host connect four seconds after the miss while a bonded,
+HID-authorized peer has A2DP connected. Recheck eligibility when the timer
+fires. Cancel pending work on profile or link disconnect, unbond, policy
+or transport changes, HID success, and service cleanup. Retain the used
+retry budget until the audio connection, link, or bond ends.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../bluetooth/btservice/AdapterService.java   | 11 ++-
+ .../android/bluetooth/hid/HidHostService.java | 99 ++++++++++++++++++-
+ system/bta/hh/bta_hh_act.cc                   |  3 +
+ system/include/hardware/bt_hh.h               |  6 +-
+ 4 files changed, 114 insertions(+), 5 deletions(-)
+
+diff --git a/android/app/src/com/android/bluetooth/btservice/AdapterService.java b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+index 242cd8f..1dfd935 100644
+--- a/android/app/src/com/android/bluetooth/btservice/AdapterService.java
++++ b/android/app/src/com/android/bluetooth/btservice/AdapterService.java
+@@ -28,12 +28,14 @@ import static android.bluetooth.BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
+ import static android.bluetooth.BluetoothDevice.BOND_BONDED;
+ import static android.bluetooth.BluetoothDevice.BOND_BONDING;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_AUTO;
++import static android.bluetooth.BluetoothDevice.TRANSPORT_BREDR;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_LE;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_UNKNOWN;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTED;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTING;
++import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTED;
+ import static android.bluetooth.BluetoothProfile.getProfileName;
+ import static android.bluetooth.BluetoothUtils.RemoteExceptionIgnoringConsumer;
+ import static android.bluetooth.BluetoothUtils.logRemoteException;
+@@ -4425,6 +4427,9 @@ public class AdapterService extends Service {
+      * for a given {@code transport}.
+      */
+     public void notifyAclDisconnected(BluetoothDevice device, int transport) {
++        if (transport == TRANSPORT_BREDR) {
++            getHidHostService().ifPresent(profile -> profile.endHidSdpRetrySession(device));
++        }
+         if (Flags.leHidConnectionPolicySuspend()) {
+             mAdapterSuspend.ifPresent(
+                     adapterSuspend -> adapterSuspend.aclDisconnected(device, transport));
+@@ -4456,6 +4461,9 @@ public class AdapterService extends Service {
+      */
+     public void handleProfileConnectionStateChange(
+             int profile, BluetoothDevice device, int fromState, int toState) {
++        if (profile == BluetoothProfile.A2DP && toState == STATE_DISCONNECTED) {
++            getHidHostService().ifPresent(hidHost -> hidHost.endHidSdpRetrySession(device));
++        }
+         mPhonePolicy.ifPresent(
+                 policy ->
+                         policy.profileConnectionStateChanged(profile, device, fromState, toState));
+@@ -4501,6 +4509,7 @@ public class AdapterService extends Service {
+     public void handleBondStateChanged(BluetoothDevice device, int fromState, int toState) {
+         handleBondStateChange(BluetoothProfile.HEADSET, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.A2DP, device, fromState, toState);
++        handleBondStateChange(BluetoothProfile.HID_HOST, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.LE_AUDIO, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.HEARING_AID, device, fromState, toState);
+         handleBondStateChange(BluetoothProfile.HAP_CLIENT, device, fromState, toState);
+@@ -5347,7 +5356,7 @@ public class AdapterService extends Service {
+      * @param transport the transport to check the connection for
+      * @return true if the device is connected to the given transport, false otherwise
+      */
+-    boolean isConnected(BluetoothDevice device, int transport) {
++    public boolean isConnected(BluetoothDevice device, int transport) {
+         DeviceProperties deviceProp = mRemoteDevices.getDeviceProperties(device);
+         return (deviceProp != null)
+                 && (deviceProp.getConnectionHandle(transport) != BluetoothDevice.ERROR);
+diff --git a/android/app/src/com/android/bluetooth/hid/HidHostService.java b/android/app/src/com/android/bluetooth/hid/HidHostService.java
+index 3e1ae22..4353487 100644
+--- a/android/app/src/com/android/bluetooth/hid/HidHostService.java
++++ b/android/app/src/com/android/bluetooth/hid/HidHostService.java
+@@ -17,6 +17,7 @@
+ package com.android.bluetooth.hid;
+ 
+ import static android.Manifest.permission.BLUETOOTH_CONNECT;
++import static android.bluetooth.BluetoothDevice.BOND_BONDED;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_AUTO;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_BREDR;
+ import static android.bluetooth.BluetoothDevice.TRANSPORT_LE;
+@@ -24,6 +25,7 @@ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN;
+ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_UNKNOWN;
+ import static android.bluetooth.BluetoothProfile.STATE_CONNECTED;
++import static android.bluetooth.BluetoothProfile.STATE_CONNECTING;
+ import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTED;
+ import static android.bluetooth.BluetoothProfile.STATE_DISCONNECTING;
+ 
+@@ -108,6 +110,10 @@ public class HidHostService extends ConnectableProfile {
+     private final Map<BluetoothDevice, InputDevice> mInputDevices =
+             Collections.synchronizedMap(new HashMap<>());
+ 
++    // Handler-owned. Keep the entry for this A2DP connection after the retry is used.
++    // A null value means there is no longer a callback to cancel.
++    private final Map<BluetoothDevice, Runnable> mHidSdpRetries = new HashMap<>();
++
+     private final HidHostNativeInterface mNativeInterface;
+ 
+     private static final int MESSAGE_CONNECT = 1;
+@@ -132,6 +138,11 @@ public class HidHostService extends ConnectableProfile {
+     public static final int STATE_ACCEPTING = STATE_DISCONNECTING + 1;
+ 
+     private static final int BTHH_ERR_TOD_UNSPT = 10; // Remote device not supported
++    // LINT.IfChange
++    private static final int BTHH_ERR_SDP_NO_HID_RECORD = 16;
++    // LINT.ThenChange(/system/include/hardware/bt_hh.h)
++
++    private static final long HID_SDP_RETRY_DELAY_MS = 4_000;
+ 
+     // LINT.IfChange
+     @VisibleForTesting static final int RECONNECT_ALLOWED = 0;
+@@ -170,6 +181,12 @@ public class HidHostService extends ConnectableProfile {
+     public void cleanup() {
+         Log.i(TAG, "cleanup()");
+ 
++        for (Runnable retry : mHidSdpRetries.values()) {
++            if (retry != null) {
++                mHandler.removeCallbacks(retry);
++            }
++        }
++        mHidSdpRetries.clear();
+         mNativeInterface.cleanup();
+ 
+         if (mInputDevices != null) {
+@@ -351,7 +368,7 @@ public class HidHostService extends ConnectableProfile {
+             Log.v(TAG, "handleMessage(): msg.what=" + msg.what);
+ 
+             switch (msg.what) {
+-                case MESSAGE_CONNECT -> handleMessageConnect(msg);
++                case MESSAGE_CONNECT -> handleMessageConnect((BluetoothDevice) msg.obj);
+                 case MESSAGE_DISCONNECT -> handleMessageDisconnect(msg);
+                 case MESSAGE_CONNECT_STATE_CHANGED -> handleMessageConnectStateChanged(msg);
+                 case MESSAGE_GET_PROTOCOL_MODE -> handleMessageGetProtocolMode(msg);
+@@ -432,6 +449,9 @@ public class HidHostService extends ConnectableProfile {
+         int transport = msg.arg1;
+ 
+         int prevTransport = getTransport(device);
++        if (prevTransport != transport) {
++            cancelHidSdpRetry(device);
++        }
+         Log.i(
+                 TAG,
+                 "handleMessageSetPreferredTransport: Transport changed"
+@@ -498,6 +518,7 @@ public class HidHostService extends ConnectableProfile {
+     private void handleMessageOnVirtualUnplug(Message msg) {
+         BluetoothDevice device = getAdapterService().getDeviceFromByte((byte[]) msg.obj);
+ 
++        cancelHidSdpRetry(device);
+         updateConnectionState(device, getTransport(device), STATE_DISCONNECTED);
+         mInputDevices.remove(device);
+ 
+@@ -662,6 +683,10 @@ public class HidHostService extends ConnectableProfile {
+                         + (" prevState=" + prevState)
+                         + (" status=" + status));
+ 
++        if (state == STATE_CONNECTED) {
++            cancelHidSdpRetry(device);
++        }
++
+         // Process connection
+         if (prevState == STATE_DISCONNECTED && state == STATE_CONNECTED) {
+             processConnection(device, transport);
+@@ -673,11 +698,79 @@ public class HidHostService extends ConnectableProfile {
+             reportedState = STATE_DISCONNECTED;
+         }
+         updateConnectionState(device, transport, reportedState);
++
++        if (transport == TRANSPORT_BREDR
++                && prevState == STATE_CONNECTING
++                && state == STATE_DISCONNECTED
++                && status == BTHH_ERR_SDP_NO_HID_RECORD) {
++            scheduleHidSdpRetry(device);
++        }
++    }
++
++    private boolean canRetryHidSdp(BluetoothDevice device) {
++        var adapter = getAdapterService();
++        return isAvailable()
++                && !adapter.isQuietModeEnabled()
++                && adapter.getBondState(device) == BOND_BONDED
++                && getConnectionPolicy(device) == CONNECTION_POLICY_ALLOWED
++                && getTransport(device) == TRANSPORT_BREDR
++                && getConnectionState(device) == STATE_DISCONNECTED
++                && adapter.isConnected(device, TRANSPORT_BREDR)
++                && adapter.getA2dpService()
++                        .map(a2dp -> a2dp.getConnectionState(device) == STATE_CONNECTED)
++                        .orElse(false);
++    }
++
++    private void scheduleHidSdpRetry(BluetoothDevice device) {
++        if (mHidSdpRetries.containsKey(device) || !canRetryHidSdp(device)) {
++            return;
++        }
++        Runnable retry =
++                () -> {
++                    mHidSdpRetries.put(device, null);
++                    if (!canRetryHidSdp(device)) {
++                        Log.d(TAG, "Skipping classic HID SDP retry for " + device);
++                        return;
++                    }
++                    Log.i(TAG, "Retrying classic HID connection for " + device);
++                    handleMessageConnect(device);
++                };
++        mHidSdpRetries.put(device, retry);
++        Log.i(
++                TAG,
++                "Scheduling classic HID SDP retry in " + HID_SDP_RETRY_DELAY_MS + " ms for " + device);
++        mHandler.postDelayed(retry, HID_SDP_RETRY_DELAY_MS);
++    }
++
++    private void cancelHidSdpRetry(BluetoothDevice device) {
++        Runnable retry = mHidSdpRetries.get(device);
++        if (retry != null) {
++            mHandler.removeCallbacks(retry);
++            mHidSdpRetries.put(device, null);
++            Log.d(TAG, "Cancelled classic HID SDP retry for " + device);
++        }
++    }
++
++    /** Cancel any pending retry and reset its budget when the audio connection or bond ends. */
++    public void endHidSdpRetrySession(BluetoothDevice device) {
++        mHandler.post(
++                () -> {
++                    cancelHidSdpRetry(device);
++                    mHidSdpRetries.remove(device);
++                });
++    }
++
++    @Override
++    public void handleBondStateChanged(BluetoothDevice device, int fromState, int toState) {
++        if (toState != BOND_BONDED) {
++            endHidSdpRetrySession(device);
++        }
+     }
+ 
+     private void handleMessageDisconnect(Message msg) {
+         BluetoothDevice device = (BluetoothDevice) msg.obj;
+         int connectionPolicy = msg.arg1;
++        cancelHidSdpRetry(device);
+ 
+         int reconnectPolicy = RECONNECT_ALLOWED;
+         if (connectionPolicy != CONNECTION_POLICY_ALLOWED) {
+@@ -686,8 +779,7 @@ public class HidHostService extends ConnectableProfile {
+         nativeDisconnect(device, getTransport(device), reconnectPolicy);
+     }
+ 
+-    private void handleMessageConnect(Message msg) {
+-        BluetoothDevice device = (BluetoothDevice) msg.obj;
++    private void handleMessageConnect(BluetoothDevice device) {
+         InputDevice inputDevice = getOrCreateInputDevice(device);
+ 
+         // Set default preferred transport to LE if the device supports both HID and Headtracker and
+@@ -912,6 +1004,7 @@ public class HidHostService extends ConnectableProfile {
+         Log.d(TAG, "setConnectionPolicy: device=" + device);
+ 
+         getAdapterService().setProfileConnectionPolicy(device, getProfileId(), connectionPolicy);
++        mHandler.post(() -> cancelHidSdpRetry(device));
+         Log.d(TAG, "Saved connectionPolicy=" + connectionPolicy + " for device=" + device);
+         if (connectionPolicy == CONNECTION_POLICY_ALLOWED) {
+             connect(device);
+diff --git a/system/bta/hh/bta_hh_act.cc b/system/bta/hh/bta_hh_act.cc
+index f701e7e..b7e0af3 100644
+--- a/system/bta/hh/bta_hh_act.cc
++++ b/system/bta/hh/bta_hh_act.cc
+@@ -257,6 +257,9 @@ static void bta_hh_sdp_cback(const RawAddress& bd_addr, tSDP_STATUS result, uint
+     } else { /* type of device is not supported */
+       status = BTHH_ERR_TOD_UNSPT;
+     }
++  } else if (result == tSDP_STATUS::HID_SDP_NO_SERV_UUID && !p_cb->incoming_conn) {
++    // Discovery finished, but its response did not include the HID service UUID.
++    status = BTHH_ERR_SDP_NO_HID_RECORD;
+   }
+ 
+   /* free disc_db when SDP is completed */
+diff --git a/system/include/hardware/bt_hh.h b/system/include/hardware/bt_hh.h
+index e4ea4be..a322868 100644
+--- a/system/include/hardware/bt_hh.h
++++ b/system/include/hardware/bt_hh.h
+@@ -77,7 +77,10 @@ typedef enum : uint8_t {
+   BTHH_ERR_HDL,
+ 
+   BTHH_ERR_SEC,
+-  BTHH_ERR_SERVICE_CHANGED /* GATT service changed on the peer */
++  BTHH_ERR_SERVICE_CHANGED, /* GATT service changed on the peer */
++  // LINT.IfChange
++  BTHH_ERR_SDP_NO_HID_RECORD = 16,
++  // LINT.ThenChange(/android/app/src/com/android/bluetooth/hid/HidHostService.java)
+ } bthh_status_t;
+ 
+ __END_DECLS
+@@ -100,6 +103,7 @@ inline std::string bthh_status_text(const bthh_status_t& status) {
+     CASE_RETURN_TEXT(BTHH_ERR_HDL);
+     CASE_RETURN_TEXT(BTHH_ERR_SEC);
+     CASE_RETURN_TEXT(BTHH_ERR_SERVICE_CHANGED);
++    CASE_RETURN_TEXT(BTHH_ERR_SDP_NO_HID_RECORD);
+     default:
+       return std::format("UNKNOWN[{}]", static_cast<int>(status));
+   }
+-- 
+2.43.0
+

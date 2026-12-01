@@ -1,0 +1,35 @@
+From 0f5c2df110e1cb880789984d786cb5d753e8ced7 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 22:48:09 +0530
+Subject: [PATCH 9/9] AudioService: report Moto volume boost only for music
+
+Motorola AudioService returns -1 for non-music streams. Keep the regular music maximum on Scout, which has no configured speaker boost steps.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../core/java/com/android/server/audio/AudioService.java    | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/audio/AudioService.java b/services/core/java/com/android/server/audio/AudioService.java
+index a8aa27fdb..9e19b9ba3 100644
+--- a/services/core/java/com/android/server/audio/AudioService.java
++++ b/services/core/java/com/android/server/audio/AudioService.java
+@@ -6585,12 +6585,12 @@ public class AudioService extends IAudioService.Stub
+     }
+ 
+     /**
+-     * Motorola extension: maximum index including the volume boost range. AOSP has no boost
+-     * range, so this is the regular maximum.
++     * Motorola extension: maximum music index including any speaker volume boost.
++     * Scout has no additional boost steps.
+      */
+     @Override
+     public int getStreamMaxVolumeBoost(int streamType) {
+-        return getStreamMaxVolume(streamType);
++        return streamType == AudioManager.STREAM_MUSIC ? getStreamMaxVolume(streamType) : -1;
+     }
+ 
+     /** Motorola extension: the stream that volume keys would currently control. */
+-- 
+2.43.0
+

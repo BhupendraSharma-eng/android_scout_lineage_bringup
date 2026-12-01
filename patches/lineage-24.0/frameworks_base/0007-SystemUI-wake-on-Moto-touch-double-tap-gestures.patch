@@ -1,7 +1,7 @@
 From e918c858840dafb876ded7c36039de322fb8c819 Mon Sep 17 00:00:00 2001
 From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 06:13:05 +0000
-Subject: [PATCH 7/7] SystemUI: wake on Moto touch double-tap gestures
+Subject: [PATCH 7/9] SystemUI: wake on Moto touch double-tap gestures
 
 The Moto dt-gesture wake-up sensor (also used for UDFPS zero-tap) reports
 firmware double-tap gestures as value 4 with the tap position in values

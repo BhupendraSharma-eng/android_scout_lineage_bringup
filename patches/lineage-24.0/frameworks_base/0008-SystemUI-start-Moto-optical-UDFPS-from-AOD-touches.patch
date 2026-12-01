@@ -1,0 +1,41 @@
+From 36e97e24d9dc400dc823beac98e74bed5ff5faf9 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 12:29:11 +0000
+Subject: [PATCH 8/9] SystemUI: start Moto optical UDFPS from AOD touches
+
+On the always-on display and notification pulses the panel is dozing, so
+the Moto panel illumination handshake fails and the first touch on the
+sensor only woke the device. Run the zero-tap sequence for a sensor touch
+while the device is not interactive: wake the panel, then send the
+finger-down once it is fully on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I1cc6c0b74d191b72bce8c606e6b7f93c922f3fd2
+---
+ .../android/systemui/biometrics/UdfpsController.java   | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+index 817a0c27e..df36ef082 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsController.java
+@@ -670,6 +670,16 @@ public class UdfpsController implements DozeReceiver, Dumpable {
+         mActivePointerId = processedTouch.getPointerOnSensorId();
+         switch (processedTouch.getEvent()) {
+             case DOWN:
++                if (usesMotoPanelIllumination() && !mPowerManager.isInteractive()
++                        && !mOnFingerDown && !mIsAodInterruptActive) {
++                    // AOD / notification pulse: the panel is dozing, so the illumination
++                    // handshake would fail. Wake it and run the same sequence as zero-tap,
++                    // which sends the finger-down once the panel is fully on.
++                    onMotoZeroTapDown();
++                    shouldPilfer = true;
++                    mFalsingManager.isFalseTouch(UDFPS_AUTHENTICATION);
++                    break;
++                }
+                 if (shouldTryToDismissKeyguard()) {
+                     tryDismissingKeyguard();
+                 }
+-- 
+2.43.0
+
