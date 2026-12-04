@@ -1,0 +1,485 @@
+From 61fd496aa056783cdca91cb22a3a9fdf9a63d0a3 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 18:43:09 +0530
+Subject: [PATCH] wlan: AWDL support hooks for scout (awdlmon0)
+
+Add what an AWDL userspace (owl) needs on top of the stock gen4m driver:
+
+- vendor subcmd 0xA0D1 (OUI 00:0c:e7): transmit a raw 802.11 frame,
+  bypassing the cfg80211 mgmt_tx header checks. The header is sent
+  verbatim, so a foreign TA and the AWDL BSSID survive.
+- vendor subcmd 0xA0D2: create awdlmon0, a radiotap pseudo monitor
+  netdev. Frames injected there are sent through mgmt_tx of the
+  interface the command was issued on; Apple 00:17:f2 action frames and
+  data frames in the AWDL BSS (00:25:00:ff:94:73) are delivered to it.
+  With flag bit0, keep the P2P device BSS (own MAC = p2p0 MAC = AWDL
+  address) on the AWDL channel by re-arming remain-on-channel, so the
+  MAC accepts ACKs for and acknowledges the AWDL address.
+
+The global sniffer mode is not used, so the station link stays up.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ nic/nic_rx.c                 |  46 ++++++
+ os/linux/gl_cfg80211.c       | 299 +++++++++++++++++++++++++++++++++++
+ os/linux/gl_init.c           |  28 ++++
+ os/linux/include/gl_vendor.h |  11 ++
+ 4 files changed, 384 insertions(+)
+
+diff --git a/nic/nic_rx.c b/nic/nic_rx.c
+index ba235de..6800588 100644
+--- a/nic/nic_rx.c
++++ b/nic/nic_rx.c
+@@ -21,6 +21,7 @@
+  *******************************************************************************
+  */
+ #include "precomp.h"
++#include "gl_vendor.h"
+ #include "que_mgt.h"
+ #include "wnm.h"
+ #if CFG_SUPPORT_NAN
+@@ -2028,6 +2029,28 @@ void nicRxProcessDataPacket(struct ADAPTER *prAdapter,
+ 
+ 	nicRxFillRFB(prAdapter, prSwRfb);
+ 
++	/* scout AWDL: raw data frames in the AWDL BSS go to awdlmon0 */
++	if (awdlMonUp() && prSwRfb->pvHeader &&
++	    prSwRfb->u2PacketLen >= 24) {
++		uint8_t *h = prSwRfb->pvHeader;
++		static const uint8_t awdlBssid[] = {
++			0x00, 0x25, 0x00, 0xff, 0x94, 0x73};
++
++		if (!prSwRfb->fgHdrTran && (h[0] & 0x0c) == 0x08 &&
++		    (h[1] & 0x03) == 0 &&
++		    kalMemCmp(h + 16, awdlBssid, 6) == 0) {
++			uint8_t ucCh = prSwRfb->ucChnlNum;
++
++			nicRxdChNumTranslate(prSwRfb->eRfBand, &ucCh);
++			awdlMonRx(h, prSwRfb->u2PacketLen,
++				nicChannelNum2Freq(ucCh,
++					prSwRfb->eRfBand) / 1000,
++				-50);
++			nicRxReturnRFB(prAdapter, prSwRfb);
++			return;
++		}
++	}
++
+ 	fgDrop = FALSE;
+ 
+ 	prRxCtrl = &prAdapter->rRxCtrl;
+@@ -4019,6 +4042,29 @@ uint32_t nicRxProcessActionFrame(struct ADAPTER *prAdapter,
+ 
+ 	case CATEGORY_VENDOR_SPECIFIC_ACTION:
+ #if CFG_ENABLE_WIFI_DIRECT
++		/* scout AWDL: hand Apple 00:17:f2 action frames straight to
++		 * the P2P device netdev, bypassing P2P state/filter checks.
++		 */
++		if (prAdapter->fgIsP2PRegistered &&
++		    prSwRfb->u2PacketLen >= WLAN_MAC_MGMT_HEADER_LEN + 4) {
++			uint8_t *pucOui = &prActFrame->ucCategory + 1;
++
++			if (pucOui[0] == 0x00 && pucOui[1] == 0x17 &&
++			    pucOui[2] == 0xf2) {
++				uint8_t ucCh = prSwRfb->ucChnlNum;
++				int freq;
++
++				nicRxdChNumTranslate(prSwRfb->eRfBand, &ucCh);
++				freq = nicChannelNum2Freq(ucCh,
++					prSwRfb->eRfBand) / 1000;
++				awdlMonRx(prSwRfb->pvHeader,
++					prSwRfb->u2PacketLen, freq,
++					RCPI_TO_dBm(nicRxGetRcpiValueFromRxv(
++						prAdapter, RCPI_MODE_MAX,
++						prSwRfb)));
++				break;
++			}
++		}
+ 		if (prAdapter->fgIsP2PRegistered) {
+ 			if (prBssInfo)
+ 				p2pFuncValidateRxActionFrame(prAdapter, prSwRfb,
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 3cc5a3f..097ea37 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2920,6 +2920,305 @@ int _mtk_cfg80211_mgmt_tx(struct wiphy *wiphy,
+ 	return i4Rslt;
+ }
+ 
++int _mtk_p2p_cfg80211_mgmt_tx(struct wiphy *wiphy,
++	struct wireless_dev *wdev, struct ieee80211_channel *chan,
++	bool offchan, unsigned int wait, const u8 *buf, size_t len,
++	bool no_cck, bool dont_wait_for_ack, u64 *cookie);
++
++/* scout AWDL probe: raw 802.11 frame TX bypassing cfg80211 header checks.
++ * data = u32 freq (0: on-channel) | u8 flags (bit0: don't wait for ack) | frame
++ */
++int mtk_cfg80211_vendor_awdl_raw_tx(struct wiphy *wiphy,
++		struct wireless_dev *wdev, const void *data, int data_len)
++{
++	const uint8_t *p = data;
++	struct ieee80211_channel *chan = NULL;
++	uint32_t freq;
++	u64 cookie = 0;
++	int ret;
++
++	if (!wiphy || !wdev || !data || data_len < 5 + 24)
++		return -EINVAL;
++	freq = p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
++	if (freq) {
++		chan = ieee80211_get_channel(wiphy, freq);
++		if (!chan)
++			return -EINVAL;
++	}
++	{
++		struct GLUE_INFO *prGlue = NULL;
++
++		WIPHY_PRIV(wiphy, prGlue);
++		if (prGlue && wdev->netdev &&
++		    mtk_IsP2PNetDevice(prGlue, wdev->netdev) > 0)
++			ret = _mtk_p2p_cfg80211_mgmt_tx(wiphy, wdev, chan,
++				chan != NULL, chan ? 50 : 0, p + 5,
++				data_len - 5, false, (p[4] & 1) != 0,
++				&cookie);
++		else
++			ret = _mtk_cfg80211_mgmt_tx(wiphy, wdev, chan,
++				chan != NULL, chan ? 50 : 0, p + 5,
++				data_len - 5, false, (p[4] & 1) != 0,
++				&cookie);
++	}
++	DBGLOG(REQ, INFO, "awdl_raw_tx freq=%u len=%d ret=%d cookie=0x%llx\n",
++		freq, data_len - 5, ret, cookie);
++	return ret;
++}
++
++/* scout AWDL: pseudo monitor netdev "awdlmon0".
++ * RX: Apple 00:17:f2 action frames, radiotap-wrapped.
++ * TX: radiotap + 802.11 mgmt frames, sent through the P2P device BSS.
++ */
++static struct net_device *g_awdl_mon;
++static struct wiphy *g_awdl_wiphy;
++static uint32_t g_awdl_freq;
++static struct wireless_dev *g_awdl_tx_wdev;
++static bool g_awdl_tx_p2p;
++static struct sk_buff_head g_awdl_txq;
++static struct work_struct g_awdl_tx_work, g_awdl_create_work;
++static struct delayed_work g_awdl_keep_work;
++static const uint8_t g_awdl_bssid[ETH_ALEN] = {
++	0x00, 0x25, 0x00, 0xff, 0x94, 0x73};
++#define AWDL_ROC_MS 1000
++static bool g_awdl_inited;
++
++static struct wireless_dev *awdl_p2p_wdev(void)
++{
++	struct GLUE_INFO *prGlue = NULL;
++
++	if (!g_awdl_wiphy)
++		return NULL;
++	WIPHY_PRIV(g_awdl_wiphy, prGlue);
++	if (prGlue && prGlue->prP2PInfo[0] &&
++	    prGlue->prP2PInfo[0]->prDevHandler)
++		return prGlue->prP2PInfo[0]->prDevHandler->ieee80211_ptr;
++	return NULL;
++}
++
++static void awdl_tx_work_fn(struct work_struct *w)
++{
++	struct sk_buff *skb;
++
++	while ((skb = skb_dequeue(&g_awdl_txq)) != NULL) {
++		struct wireless_dev *wdev = g_awdl_tx_p2p ?
++			awdl_p2p_wdev() : g_awdl_tx_wdev;
++		struct ieee80211_channel *chan = NULL;
++		uint16_t rtlen;
++		u64 cookie = 0;
++		int ret = -EINVAL;
++
++		if (skb->len >= 4) {
++			rtlen = skb->data[2] | (skb->data[3] << 8);
++			if (wdev && rtlen <= skb->len &&
++			    skb->len - rtlen >= 24 &&
++			    (skb->data[rtlen] & 0x0c) != 0x04) {
++				if (g_awdl_freq)
++					chan = ieee80211_get_channel(
++						g_awdl_wiphy, g_awdl_freq);
++				if (g_awdl_tx_p2p)
++					ret = _mtk_p2p_cfg80211_mgmt_tx(
++						g_awdl_wiphy, wdev, chan,
++						chan != NULL, chan ? 50 : 0,
++						skb->data + rtlen,
++						skb->len - rtlen, false, false,
++						&cookie);
++				else
++					ret = _mtk_cfg80211_mgmt_tx(
++						g_awdl_wiphy, wdev, chan,
++						chan != NULL, chan ? 50 : 0,
++						skb->data + rtlen,
++						skb->len - rtlen, false, false,
++						&cookie);
++			}
++		}
++		if (g_awdl_mon) {
++			if (ret == 0) {
++				g_awdl_mon->stats.tx_packets++;
++				g_awdl_mon->stats.tx_bytes += skb->len;
++			} else {
++				g_awdl_mon->stats.tx_dropped++;
++			}
++		}
++		dev_kfree_skb(skb);
++	}
++}
++
++static netdev_tx_t awdl_mon_xmit(struct sk_buff *skb, struct net_device *dev)
++{
++	skb_queue_tail(&g_awdl_txq, skb);
++	schedule_work(&g_awdl_tx_work);
++	return NETDEV_TX_OK;
++}
++
++static const struct net_device_ops awdl_mon_ops = {
++	.ndo_start_xmit = awdl_mon_xmit,
++	.ndo_set_mac_address = eth_mac_addr,
++};
++
++static void awdl_mon_setup(struct net_device *dev)
++{
++	ether_setup(dev);
++	dev->netdev_ops = &awdl_mon_ops;
++	dev->header_ops = NULL;
++	dev->type = ARPHRD_IEEE80211_RADIOTAP;
++	dev->hard_header_len = 0;
++	dev->flags |= IFF_NOARP;
++	dev->flags &= ~IFF_MULTICAST;
++	dev->priv_flags |= IFF_NO_QUEUE;
++	dev->mtu = 2304;
++	dev->max_mtu = 2304;
++	dev->needs_free_netdev = true;
++	eth_hw_addr_random(dev);
++}
++
++static void awdl_create_work_fn(struct work_struct *w)
++{
++	struct net_device *dev;
++
++	if (g_awdl_mon)
++		return;
++	dev = alloc_netdev(0, "awdlmon%d", NET_NAME_ENUM, awdl_mon_setup);
++	if (!dev)
++		return;
++	if (register_netdev(dev)) {
++		free_netdev(dev);
++		return;
++	}
++	WRITE_ONCE(g_awdl_mon, dev);
++	DBGLOG(REQ, INFO, "awdl: created %s\n", dev->name);
++}
++
++/* Keep the P2P device BSS (own MAC = p2p0 MAC = AWDL address) active on the
++ * AWDL channel by re-arming remain-on-channel; also give it the AWDL BSSID so
++ * the RMAC passes AWDL data frames.
++ */
++static void awdl_keep_work_fn(struct work_struct *w)
++{
++	struct wireless_dev *wdev = awdl_p2p_wdev();
++	struct GLUE_INFO *prGlue = NULL;
++	struct ieee80211_channel *chan;
++	u64 cookie = 0;
++
++	if (!g_awdl_freq || !wdev || !g_awdl_wiphy)
++		return;
++	WIPHY_PRIV(g_awdl_wiphy, prGlue);
++	if (prGlue && prGlue->prAdapter) {
++		struct ADAPTER *ad = prGlue->prAdapter;
++		struct BSS_INFO *bss = GET_BSS_INFO_BY_INDEX(ad,
++			ad->ucP2PDevBssIdx);
++
++		if (bss)
++			COPY_MAC_ADDR(bss->aucBSSID, g_awdl_bssid);
++	}
++	chan = ieee80211_get_channel(g_awdl_wiphy, g_awdl_freq);
++	if (chan)
++		mtk_p2p_cfg80211_remain_on_channel(g_awdl_wiphy, wdev, chan,
++			AWDL_ROC_MS, &cookie);
++	schedule_delayed_work(&g_awdl_keep_work,
++		msecs_to_jiffies(AWDL_ROC_MS));
++}
++
++static void awdl_init_once(void)
++{
++	if (g_awdl_inited)
++		return;
++	skb_queue_head_init(&g_awdl_txq);
++	INIT_WORK(&g_awdl_tx_work, awdl_tx_work_fn);
++	INIT_WORK(&g_awdl_create_work, awdl_create_work_fn);
++	INIT_DELAYED_WORK(&g_awdl_keep_work, awdl_keep_work_fn);
++	g_awdl_inited = true;
++}
++
++bool awdlMonUp(void)
++{
++	struct net_device *dev = READ_ONCE(g_awdl_mon);
++
++	return dev && (dev->flags & IFF_UP);
++}
++
++void awdlMonRx(const uint8_t *frame, uint16_t len, int freq, int8_t sig)
++{
++	struct net_device *dev = READ_ONCE(g_awdl_mon);
++	struct sk_buff *skb;
++	uint8_t *rt;
++	uint16_t chflags = freq > 4000 ? 0x0140 : 0x00a0;
++
++	if (!dev || !(dev->flags & IFF_UP))
++		return;
++	skb = dev_alloc_skb(len + 16);
++	if (!skb) {
++		dev->stats.rx_dropped++;
++		return;
++	}
++	rt = skb_put_zero(skb, 16);
++	rt[2] = 16;
++	rt[4] = (1 << 1) | (1 << 3) | (1 << 5); /* flags, channel, dbm signal */
++	rt[10] = freq & 0xff;
++	rt[11] = (freq >> 8) & 0xff;
++	rt[12] = chflags & 0xff;
++	rt[13] = chflags >> 8;
++	rt[14] = (uint8_t)sig;
++	skb_put_data(skb, frame, len);
++	skb->dev = dev;
++	skb_reset_mac_header(skb);
++	skb->ip_summed = CHECKSUM_UNNECESSARY;
++	skb->pkt_type = PACKET_OTHERHOST;
++	skb->protocol = htons(ETH_P_802_2);
++	dev->stats.rx_packets++;
++	dev->stats.rx_bytes += len;
++	netif_rx(skb);
++}
++
++void awdlMonCleanup(void)
++{
++	if (!g_awdl_inited)
++		return;
++	g_awdl_freq = 0;
++	cancel_delayed_work_sync(&g_awdl_keep_work);
++	cancel_work_sync(&g_awdl_create_work);
++	if (g_awdl_mon) {
++		struct net_device *dev = g_awdl_mon;
++
++		WRITE_ONCE(g_awdl_mon, NULL);
++		unregister_netdev(dev);
++	}
++	cancel_work_sync(&g_awdl_tx_work);
++	skb_queue_purge(&g_awdl_txq);
++}
++
++/* data = u32 freq for TX (0: current channel); creates awdlmon0 */
++int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
++		struct wireless_dev *wdev, const void *data, int data_len)
++{
++	const uint8_t *p = data;
++
++	if (!wiphy || !data || data_len < 4)
++		return -EINVAL;
++	awdl_init_once();
++	g_awdl_wiphy = wiphy;
++	{
++		struct GLUE_INFO *prGl = NULL;
++
++		WIPHY_PRIV(wiphy, prGl);
++		g_awdl_tx_wdev = wdev;
++		g_awdl_tx_p2p = prGl && wdev && wdev->netdev &&
++			mtk_IsP2PNetDevice(prGl, wdev->netdev) > 0;
++	}
++	g_awdl_freq = p[0] | (p[1] << 8) | (p[2] << 16) |
++		((uint32_t)p[3] << 24);
++	if (!g_awdl_mon)
++		schedule_work(&g_awdl_create_work);
++	/* flags byte (optional): bit0 = keep BSS on channel */
++	if (data_len >= 5 && (p[4] & 1) && g_awdl_freq)
++		mod_delayed_work(system_wq, &g_awdl_keep_work, 0);
++	else if (data_len >= 5)
++		cancel_delayed_work(&g_awdl_keep_work);
++	DBGLOG(REQ, INFO, "awdl_ctl freq=%u p2p=%d\n", g_awdl_freq,
++		g_awdl_tx_p2p);
++	return 0;
++}
++
+ /*----------------------------------------------------------------------------*/
+ /*!
+  * @brief This routine is responsible for requesting to send a management frame
+diff --git a/os/linux/gl_init.c b/os/linux/gl_init.c
+index 1df2590..f37d0df 100644
+--- a/os/linux/gl_init.c
++++ b/os/linux/gl_init.c
+@@ -1825,6 +1825,32 @@ static const struct wiphy_vendor_command
+ #if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
+ 		,
+ 		.policy = VENDOR_CMD_RAW_DATA
++#endif
++	},
++	{
++		{
++			.vendor_id = OUI_MTK,
++			.subcmd = MTK_SUBCMD_AWDL_RAW_TX
++		},
++		.flags = WIPHY_VENDOR_CMD_NEED_WDEV |
++				WIPHY_VENDOR_CMD_NEED_NETDEV,
++		.doit = mtk_cfg80211_vendor_awdl_raw_tx
++#if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
++		,
++		.policy = VENDOR_CMD_RAW_DATA
++#endif
++	},
++	{
++		{
++			.vendor_id = OUI_MTK,
++			.subcmd = MTK_SUBCMD_AWDL_CTL
++		},
++		.flags = WIPHY_VENDOR_CMD_NEED_WDEV |
++				WIPHY_VENDOR_CMD_NEED_NETDEV,
++		.doit = mtk_cfg80211_vendor_awdl_ctl
++#if KERNEL_VERSION(5, 4, 0) <= LINUX_VERSION_CODE
++		,
++		.policy = VENDOR_CMD_RAW_DATA
+ #endif
+ 	},
+ #if CFG_SUPPORT_CSI
+@@ -8472,6 +8498,8 @@ static void exitWlan(void)
+ 
+ 	DBGLOG(INIT, INFO, "exitWlan::Start\n");
+ 
++	awdlMonCleanup();
++
+ 	kalWlanUeventDeinit();
+ #if CFG_AP_80211KVR_INTERFACE
+ 	if (nl_sk != NULL)
+diff --git a/os/linux/include/gl_vendor.h b/os/linux/include/gl_vendor.h
+index 45bb041..370632b 100644
+--- a/os/linux/include/gl_vendor.h
++++ b/os/linux/include/gl_vendor.h
+@@ -177,6 +177,8 @@ enum WIFI_OFFLOAD_SUB_COMMAND {
+ /* MTK subcmds should be here */
+ enum MTK_WIFI_VENDOR_SUB_COMMAND {
+ 	MTK_SUBCMD_TRIGGER_RESET = 1,
++	MTK_SUBCMD_AWDL_RAW_TX = 0xA0D1,
++	MTK_SUBCMD_AWDL_CTL = 0xA0D2,
+ 	MTK_SUBCMD_GET_RADIO_COMBO_MATRIX = 2,
+ 	MTK_SUBCMD_NAN = 12,
+ 	MTK_SUBCMD_CSI = 17,
+@@ -1721,4 +1723,13 @@ int mtk_cfg80211_vendor_event_csi_raw_data(
+ int mtk_cfg80211_vendor_get_usable_channel(
+ 	struct wiphy *wiphy, struct wireless_dev *wdev,
+ 	const void *data, int data_len);
++int mtk_cfg80211_vendor_awdl_raw_tx(struct wiphy *wiphy,
++	struct wireless_dev *wdev, const void *data, int data_len);
++
++int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
++	struct wireless_dev *wdev, const void *data, int data_len);
++void awdlMonRx(const uint8_t *frame, uint16_t len, int freq, int8_t sig);
++void awdlMonCleanup(void);
++bool awdlMonUp(void);
++
+ #endif /* _GL_VENDOR_H */
+-- 
+2.56.1
+

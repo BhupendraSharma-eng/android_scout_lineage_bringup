@@ -1,0 +1,125 @@
+From 2bc0d69d389791abb0c50fd949f69d00bdb47e88 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 18:43:09 +0530
+Subject: [PATCH] daemon: run on Android with the scout awdlmon0 interface
+
+- open /dev/tun when /dev/net/tun does not exist (Android)
+- on Android, set the channel with the scout gen4m vendor command on the
+  station interface (OWL_CTL_IF, default wlan0) instead of nl80211
+  SET_CHANNEL, which does not apply to the awdlmon0 pseudo monitor
+  netdev; treat AWDL channels as available.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ daemon/io.c       |  5 +++-
+ daemon/netutils.c | 64 +++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 68 insertions(+), 1 deletion(-)
+
+diff --git a/daemon/io.c b/daemon/io.c
+index 03fd7a9..5792386 100644
+--- a/daemon/io.c
++++ b/daemon/io.c
+@@ -130,7 +130,10 @@ static int open_tun(char *dev, const struct ether_addr *self) {
+ 	struct ifreq ifr;
+ 	int fd, err, s;
+ 
+-	if ((fd = open("/dev/net/tun", O_RDWR)) < 0) {
++	fd = open("/dev/net/tun", O_RDWR);
++	if (fd < 0) /* Android exposes the tun node as /dev/tun */
++		fd = open("/dev/tun", O_RDWR);
++	if (fd < 0) {
+ 		log_error("tun: unable to open tun device %d", fd);
+ 		return fd;
+ 	}
+diff --git a/daemon/netutils.c b/daemon/netutils.c
+index 5ce37d3..11593d3 100644
+--- a/daemon/netutils.c
++++ b/daemon/netutils.c
+@@ -36,6 +36,7 @@
+ #include <netlink/errno.h>
+ 
+ #include <linux/nl80211.h>
++#include <net/if.h>
+ 
+ struct nlroute_state {
+ 	struct nl_sock *socket;
+@@ -326,6 +327,68 @@ static int parse_freq_support(struct nl_msg *msg, void *arg)
+ 	return NL_SKIP;
+ }
+ 
++#ifdef __ANDROID__
++/*
++ * Android/MediaTek: the AWDL interface is the driver's awdlmon0 pseudo monitor
++ * netdev, which is not a cfg80211 interface. Channel control goes through the
++ * scout gen4m vendor command (OUI 00:0c:e7, subcmd 0xA0D2) on the station
++ * interface (OWL_CTL_IF, default wlan0): it keeps the P2P device BSS, which
++ * carries the AWDL MAC, on the requested channel.
++ */
++#define SCOUT_VENDOR_OUI 0x000ce7
++#define SCOUT_SUBCMD_AWDL_CTL 0xA0D2
++
++int is_channel_available(int ifindex, const int channel, bool *is_available) {
++	(void) ifindex;
++	*is_available = ieee80211_channel_to_frequency(channel) != 0;
++	return 0;
++}
++
++int set_channel(int ifindex, int channel) {
++	static int last_freq;
++	const char *ctl_if = getenv("OWL_CTL_IF");
++	struct nl_msg *m;
++	uint8_t data[5];
++	int freq, err, ctl_index;
++
++	(void) ifindex;
++	freq = ieee80211_channel_to_frequency(channel);
++	if (!freq)
++		return -EINVAL;
++	if (freq == last_freq)
++		return 0;
++	ctl_index = if_nametoindex(ctl_if ? ctl_if : "wlan0");
++	if (!ctl_index) {
++		log_error("awdl ctl interface not found");
++		return -ENODEV;
++	}
++	data[0] = freq & 0xff;
++	data[1] = (freq >> 8) & 0xff;
++	data[2] = data[3] = 0;
++	data[4] = 1; /* keep the AWDL BSS on this channel */
++
++	m = nlmsg_alloc();
++	if (!m)
++		return -ENOMEM;
++	if (genlmsg_put(m, 0, 0, nl80211_state.nl80211_id, 0, 0, NL80211_CMD_VENDOR, 0) == NULL) {
++		nlmsg_free(m);
++		return -ENOBUFS;
++	}
++	nla_put_u32(m, NL80211_ATTR_IFINDEX, ctl_index);
++	nla_put_u32(m, NL80211_ATTR_VENDOR_ID, SCOUT_VENDOR_OUI);
++	nla_put_u32(m, NL80211_ATTR_VENDOR_SUBCMD, SCOUT_SUBCMD_AWDL_CTL);
++	nla_put(m, NL80211_ATTR_VENDOR_DATA, sizeof(data), data);
++	err = nl_send_auto(nl80211_state.socket, m);
++	if (err >= 0)
++		err = nl_recvmsgs_default(nl80211_state.socket);
++	nlmsg_free(m);
++	if (err >= 0) {
++		last_freq = freq;
++		log_info("awdl channel %d (%d MHz)", channel, freq);
++	}
++	return err < 0 ? err : 0;
++}
++#else
+ int is_channel_available(int ifindex, const int channel, bool *is_available) {
+ 	int err;
+ 	struct nl_msg *m;
+@@ -433,6 +496,7 @@ out:
+ 		nlmsg_free(m);
+ 	return err;
+ }
++#endif /* __ANDROID__ */
+ 
+ static int link_updown(int ifindex, int up) {
+ 	int err;
+-- 
+2.56.1
+
