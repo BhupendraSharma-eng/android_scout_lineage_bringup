@@ -16,7 +16,8 @@ if [ -n "$FREQ" ]; then
 else
   # No Wi-Fi: the station BSS drops everything, so a P2P GO on p2p0 holds
   # the channel on the AWDL address, and AWDL frames go out on its BSS
-  # (awdl_ctl flags: 2 = data, 4 = action frames on its data queue).
+  # (awdl_ctl flags 50 = 2 data on its BSS + 16 a STA_REC per peer + 32
+  # multicast also as unicast to each peer).
   FREQ=${AWDL_FREQ:-5745}
   $D/iw dev p2p0 ap stop 2>/dev/null
   ip link set p2p0 down; ip link set p2p0 address $A
@@ -26,7 +27,7 @@ else
   $D/iw dev p2p0 ap start DIRECT-aw $FREQ 20 100 2 head \
     80000000ffffffffffff${M}${M}00000000000000000000640001000009444952454354\
 2d617701088c129824b048606c || { echo "can't start the P2P GO on $FREQ"; exit 1; }
-  $D/awdl_probe ctl p2p0 $FREQ ${AWDL_GO_FLAGS:-6}; sleep 1
+  $D/awdl_probe ctl p2p0 $FREQ ${AWDL_GO_FLAGS:-50}; sleep 1
 fi
 ip link set awdlmon0 down; ip link set awdlmon0 address $A; ip link set awdlmon0 up
 # a private D-Bus system bus, and owlyd on it

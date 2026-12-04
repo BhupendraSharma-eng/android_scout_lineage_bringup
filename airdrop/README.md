@@ -12,7 +12,7 @@ goal is AirDrop with Macs and iPhones, using [owl](https://github.com/seemoo-lab
 |---|---|
 | Phone → Mac | Works. 20 MB at about 1.8 MB/s (`tx_rate = "mcs7-sgi"`, driver patches 0001–0002); it was 0.115 MB/s before the data-queue patch. md5 verified. |
 | Mac → phone | Discovery, the accept prompt and transfers work at about 1.3 MB/s. A 372 MB transfer stalled once (not yet investigated). |
-| Phone without Wi-Fi | **Not working yet.** See "Running without Wi-Fi" below. |
+| Phone without Wi-Fi | Works both ways (patch 0009, `awdl_ctl` flags 50), phone not connected to any network, md5 verified. On channel 149 (default): phone → Mac 10 MB in 12 s including the accept. On 44: 10 MB in 22 s; Mac → phone 31.7 MB in 38 s. See "Running without Wi-Fi" below. |
 
 Speed is limited by channel overlap. During a transfer the Mac spends only about 8 of its 16 AWDL slots on
 the AP's channel (44); the rest are on 149, its AirDrop home channel. A router on 149 should roughly double
@@ -121,23 +121,32 @@ receiver therefore stops at the cpio `TRAILER!!!` entry. The archive also carrie
 
 ## Running with Owly
 
-1. Build the driver with patches 0001–0008 (`build/build_wlan.sh`) and swap it in as above. Patches 0003–0008
-   only change behaviour when `awdl_ctl` is given flags 2 or 4, so connected mode is the same as with 0002.
+1. Build the driver with patches 0001–0009 (`build/build_wlan.sh`) and swap it in as above. Patches 0003–0008
+   only change behaviour when `awdl_ctl` is given flags above 1, so connected mode is the same as with 0002.
 2. Cross-build Owly with the NDK (`cargo build --release --target aarch64-linux-android -p owly-cli -p owlyd`)
    and push `owly`, `owlyd`, `awdl_probe`, `iw` and `phone/owly/*.sh` to `/data/local/tmp`; put `radio.toml`,
    `drivers.toml` and `bus.conf` in `/data/adb/owly`.
-3. With Wi-Fi connected (ideally on the Mac's channel), run `sh owly_ctl.sh start`, then
+3. With Wi-Fi connected (ideally on the Mac's channel) or disconnected (Wi-Fi still on), run `sh owly_ctl.sh start`, then
    `sh owly_ctl.sh browse` / `send <mac-or-name> <file>` / `receive <name>`. Each prints JSON lines.
 
-## Running without Wi-Fi (experimental, not working)
+## Running without Wi-Fi (experimental)
 
 - With the station disconnected, the driver drops everything sent on the AIS BSS ("ais status is not
   connected"). The P2P device BSS (index 4) has no hardware BSS, so the data queue refuses it.
 - `owly_up.sh` therefore starts a P2P GO on `p2p0`, on the AWDL address (`iw dev p2p0 set type __p2pgo`,
-  `iw dev p2p0 ap start`). That gives an active BSS 1 on the chosen channel, and patches 0006–0007 send AWDL
-  frames on it. `kalGetEthDestAddr` used to read an Ethernet DA from these 802.11 frames, so they were dropped
-  for having no STA_REC.
-- Frames now leave the driver, but a capture on the Mac's `awdl0` shows none arriving. The suspicion is that the
-  GO's BMC queue holds them until after a DTIM beacon. Next: send them on a normal AC queue.
+  `iw dev p2p0 ap start`), and sets `awdl_ctl` flags 50 on it. That gives an active BSS 1 on the chosen
+  channel. Patches 0006–0007 send AWDL frames on it; `kalGetEthDestAddr` used to read an Ethernet DA from these
+  802.11 frames, so they were dropped for having no STA_REC.
+- Patch 0009 makes it work:
+  - The firmware holds the GO's BMC entry while it has no clients: frames queued forever with no TX status.
+    Flag 16 gives each unicast AWDL peer a STA_REC (and WTBL) on the GO, so frames to it go out and are ACKed.
+  - Frames from a peer with a WTBL arrive translated to 802.3 and went up `p2p0`. The RX hook now recognises
+    Apple's AWDL SNAP (`aa aa 03 00 17 f2`) in them and rebuilds the 802.11 frame for `awdlmon0`.
+  - The GO's BMC queue only drains after its DTIM beacons, rarely while the Mac listens on our channel, so mDNS
+    went unanswered. Flag 32 also sends each multicast AWDL data frame as unicast to every peer.
+  - GO management frames go on its own BSS, not the P2P device's off-channel path (status 3).
+- Channel: 149 (`standalone_freq = 5745`, the default) is the Mac's AirDrop home channel. There the ping RTT
+  is 30–130 ms; on 44 it was 300–440 ms. Android also sends some IPv6 (MLD, mDNS) out of `p2p0` while it is
+  a GO.
 - An Apple device on Wi-Fi puts its extra AWDL slots on its own infra channel, not on 149. A standalone phone
   should follow the peer's busiest channel.

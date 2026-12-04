@@ -1,0 +1,537 @@
+From 4c4d134fc0985ce2d3433b62f267d146283b7ddd Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:12:10 +0530
+Subject: [PATCH] awdl: AirDrop with the station disconnected, on a P2P GO
+
+- peers get a STA_REC/WTBL on the GO (flag bit4): the GO's BMC entry is
+  held by the firmware while it has no clients
+- RX: frames the hardware translated to 802.3 for those peers are rebuilt
+  as AWDL 802.11 frames for awdlmon0
+- multicast AWDL data also goes as unicast to each peer (bit5): the BMC
+  queue only drains after DTIM beacons
+- GO management frames go on its own BSS, not off-channel
+- TX status logging for AWDL frames; AC_VO option for no-STA_REC frames (bit3)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .Module.symvers.cmd          |   1 +
+ .modules.order.cmd           |   1 +
+ .wlan_drv_gen4m_6878.mod.cmd |   1 +
+ common/wlan_lib.c            |   7 ++
+ include/nic/nic_tx.h         |   7 ++
+ nic/nic_rx.c                 |  16 ++++
+ nic/nic_tx.c                 |   5 +
+ nic/que_mgt.c                |   2 +
+ os/linux/gl_cfg80211.c       | 137 ++++++++++++++++++++++++++-
+ os/linux/include/gl_vendor.h |   1 +
+ wlan_drv_gen4m_6878.mod      | 174 +++++++++++++++++++++++++++++++++++
+ 11 files changed, 350 insertions(+), 2 deletions(-)
+ create mode 100644 .Module.symvers.cmd
+ create mode 100644 .modules.order.cmd
+ create mode 100644 .wlan_drv_gen4m_6878.mod.cmd
+ create mode 100644 wlan_drv_gen4m_6878.mod
+
+diff --git a/.Module.symvers.cmd b/.Module.symvers.cmd
+new file mode 100644
+index 0000000..5bd49d1
+--- /dev/null
++++ b/.Module.symvers.cmd
+@@ -0,0 +1 @@
++cmd_/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/Module.symvers :=  echo >&2 "WARNING: Module.symvers is missing."; echo >&2 "         Modules may not have dependencies or modversions."; echo >&2 "         You may get many unresolved symbol warnings."; sed 's/ko$$/o/'  /home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/modules.order | scripts/mod/modpost -m  -E    -o /home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/Module.symvers -n -v gefa8152b6a45-dirty -e -i /home/bhupendrasharma/Projects/scout_dump/airdrop/build/all.symvers -w -T - 
+diff --git a/.modules.order.cmd b/.modules.order.cmd
+new file mode 100644
+index 0000000..d3c224c
+--- /dev/null
++++ b/.modules.order.cmd
+@@ -0,0 +1 @@
++cmd_/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/modules.order := {   echo /home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_drv_gen4m_6878.ko; :; } > /home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/modules.order
+diff --git a/.wlan_drv_gen4m_6878.mod.cmd b/.wlan_drv_gen4m_6878.mod.cmd
+new file mode 100644
+index 0000000..d989304
+--- /dev/null
++++ b/.wlan_drv_gen4m_6878.mod.cmd
+@@ -0,0 +1 @@
++cmd_/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_drv_gen4m_6878.mod := printf '%s\n'   os/linux/plat/mt6878/plat_priv.o wlan_service/agent/agent.o wlan_service/service/service_test.o wlan_service/service/test_engine.o wlan_service/glue/osal/gen4m/sys_adaption_gen4m.o wlan_service/glue/osal/gen4m/net_adaption_gen4m.o wlan_service/glue/hal/gen4m/operation_gen4m.o common/dump.o common/wlan_lib.o common/wlan_oid.o common/wlan_bow.o common/mot_config.o common/debug.o common/wlan_p2p.o common/wlan_he.o nic/nic.o nic/nic_tx.o nic/nic_rx.o nic/nic_pwr_mgt.o nic/nic_rate.o nic/cmd_buf.o nic/que_mgt.o nic/nic_cmd_event.o nic/nic_umac.o nic/radiotap.o nic/nic_ext_cmd_event.o nic/nic_txd_v2.o nic/nic_rxd_v2.o nic/p2p_nic.o os/linux/gl_init.o os/linux/gl_kal.o os/linux/gl_bow.o os/linux/gl_wext.o os/linux/gl_wext_priv.o os/linux/gl_ate_agent.o os/linux/gl_qa_agent.o os/linux/gl_hook_api.o os/linux/gl_rst.o os/linux/gl_cfg80211.o os/linux/gl_proc.o os/linux/gl_vendor.o os/linux/gl_custom.o os/linux/platform.o os/linux/gl_emi.o os/linux/gl_csi.o os/linux/gl_sa_log.o os/linux/gl_ics.o os/linux/gl_reg_rule.o os/linux/gl_cmd_validate.o os/linux/gl_met_log.o os/linux/gl_sys_lock.o os/linux/gl_fw_log.o os/linux/gl_coredump.o os/linux/gl_p2p.o os/linux/gl_p2p_cfg80211.o os/linux/gl_p2p_init.o os/linux/gl_p2p_kal.o os/linux/gl_nan.o os/linux/gl_vendor_nan.o os/linux/gl_vendor_ndp.o os/linux/hif/common/hal_pdma.o os/linux/hif/common/kal_pdma.o os/linux/hif/common/dbg_pdma.o os/linux/hif/common/sw_wfdma.o os/linux/hif/common/hif_mem.o os/linux/hif/axi/axi.o mgmt/ais_fsm.o mgmt/aaa_fsm.o mgmt/assoc.o mgmt/auth.o mgmt/bss.o mgmt/cnm.o mgmt/cnm_timer.o mgmt/cnm_mem.o mgmt/hem_mbox.o mgmt/mib.o mgmt/privacy.o mgmt/rate.o mgmt/rlm.o mgmt/rlm_domain.o mgmt/reg_rule.o mgmt/rlm_obss.o mgmt/rlm_protection.o mgmt/rrm.o mgmt/fils.o mgmt/rsn.o mgmt/saa_fsm.o mgmt/scan.o mgmt/scan_fsm.o mgmt/scan_cache.o mgmt/swcr.o mgmt/roaming_fsm.o mgmt/tkip_mic.o mgmt/hs20.o mgmt/tdls.o mgmt/wnm.o mgmt/qosmap.o mgmt/wmm.o mgmt/mddp.o mgmt/thrm.o mgmt/ie_sort.o mgmt/mscs.o mgmt/rtt.o mgmt/mlr.o mgmt/wlan_ring.o mgmt/gcm.o mgmt/stats.o mgmt/ap_selection.o mgmt/p2p_dev_fsm.o mgmt/p2p_dev_state.o mgmt/p2p_role_fsm.o mgmt/p2p_role_state.o mgmt/p2p_func.o mgmt/p2p_scan.o mgmt/p2p_ie.o mgmt/p2p_rlm.o mgmt/p2p_assoc.o mgmt/p2p_bss.o mgmt/p2p_rlm_obss.o mgmt/p2p_fsm.o mgmt/p2p_link.o mgmt/wapi.o mgmt/he_ie.o mgmt/he_rlm.o mgmt/twt_req_fsm.o mgmt/twt.o mgmt/twt_planner.o chips/common/cmm_asic_common.o chips/common/fw_log.o chips/common/cmm_asic_connac2x.o chips/common/dbg_connac2x.o chips/common/pre_cal.o chips/common/fw_dl.o chips/soc7_0/soc7_0.o chips/soc7_0/dbg_soc7_0.o chips/soc7_0/hal_dmashdl_soc7_0.o wpa_supp/FourWayHandShake.o wpa_supp/src/utils/common.o wpa_supp/src/crypto/sha1.o wpa_supp/src/crypto/sha1-internal.o wpa_supp/src/crypto/sha1-prf.o wpa_supp/src/crypto/aes-wrap.o wpa_supp/src/crypto/aes-internal.o wpa_supp/src/crypto/aes-unwrap.o wpa_supp/src/crypto/aes-internal-enc.o wpa_supp/src/crypto/aes-internal-dec.o wpa_supp/src/crypto/aes-siv.o wpa_supp/src/crypto/aes-ctr.o wpa_supp/src/crypto/aes-omac1.o wpa_supp/src/crypto/sha256.o wpa_supp/src/crypto/sha256-prf.o wpa_supp/src/crypto/sha256-internal.o wpa_supp/src/crypto/pbkdf2-sha256.o wpa_supp/src/crypto/sha384-internal.o wpa_supp/src/crypto/sha512-internal.o wpa_supp/src/crypto/sha384-prf.o wpa_supp/src/crypto/sha384.o wpa_supp/src/crypto/sha256-kdf.o wpa_supp/src/crypto/sha384-kdf.o nan/nan_dev.o nan/nanDiscovery.o nan/nanScheduler.o nan/nanReg.o nan/nan_data_engine.o nan/nan_data_engine_util.o nan/nan_ranging.o nan/nan_txm.o nan/nan_sec.o wpa_supp/src/ap/wpa_auth.o wpa_supp/src/common/wpa_common.o wpa_supp/src/rsn_supp/wpa.o wpa_supp/wpa_supplicant/wpas_glue.o wpa_supp/wpa_supplicant/wpa_supplicant.o wpa_supp/src/ap/wpa_auth_glue.o | awk '!x[$$0]++ { print("/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/"$$0) }' > /home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_drv_gen4m_6878.mod
+diff --git a/common/wlan_lib.c b/common/wlan_lib.c
+index 0cd701b..bb16bb8 100644
+--- a/common/wlan_lib.c
++++ b/common/wlan_lib.c
+@@ -11099,6 +11099,13 @@ wlanPktTxDone(struct ADAPTER *prAdapter,
+ 		prMsduInfo,
+ 		rTxDoneStatus);
+ #endif
++	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie) &&
++	    atomic_add_unless(&g_awdl_txs_logs, -1, 0))
++		pr_info("awdl txs bss=%u widx=%u sta=%u tc=%u pid=%u da=%pM st=%u\n",
++			prMsduInfo->ucBssIndex, prMsduInfo->ucWlanIndex,
++			prMsduInfo->ucStaRecIndex, prMsduInfo->ucTC,
++			prMsduInfo->ucPID, prMsduInfo->aucEthDestAddr,
++			rTxDoneStatus);
+ #if CFG_ENABLE_WIFI_DIRECT
+ 	if (prMsduInfo->ucPktType == ENUM_PKT_1X)
+ 		p2pRoleFsmNotifyEapolTxStatus(prAdapter,
+diff --git a/include/nic/nic_tx.h b/include/nic/nic_tx.h
+index 1e3430d..137b716 100644
+--- a/include/nic/nic_tx.h
++++ b/include/nic/nic_tx.h
+@@ -804,6 +804,13 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+  * these go on the BSS's BMC entry, and the TXD keeps a unicast one
+  * unicast (ACKed, retried).
+  */
++/* Set by awdl_ctl (gl_cfg80211.c). AWDL_NF_ACQ: an AWDL frame to a peer
++ * with no STA_REC takes an AC_VO resource instead of the BMC one, so a GO
++ * doesn't hold it for its DTIM. g_awdl_txs_logs: TX statuses left to log.
++ */
++#define AWDL_NF_ACQ	BIT(3)
++extern uint8_t g_awdl_nic_flags;
++extern atomic_t g_awdl_txs_logs;
+ #define AWDL_IS_MSDU(_m) ((_m)->fgIs802_11 && \
+ 	(_m)->ucPktType == ENUM_PKT_802_11_MGMT && \
+ 	AWDL_IS_COOKIE((_m)->u8Cookie))
+diff --git a/nic/nic_rx.c b/nic/nic_rx.c
+index 6800588..720e2c3 100644
+--- a/nic/nic_rx.c
++++ b/nic/nic_rx.c
+@@ -2049,6 +2049,22 @@ void nicRxProcessDataPacket(struct ADAPTER *prAdapter,
+ 			nicRxReturnRFB(prAdapter, prSwRfb);
+ 			return;
+ 		}
++		/* translated to 802.3 because the peer has a WTBL (a GO's
++		 * AWDL peer): Apple's AWDL SNAP right after the header
++		 */
++		if (prSwRfb->fgHdrTran && prSwRfb->u2PacketLen >= 14 + 8 &&
++		    h[14] == 0xaa && h[15] == 0xaa && h[16] == 0x03 &&
++		    h[17] == 0x00 && h[18] == 0x17 && h[19] == 0xf2) {
++			uint8_t ucCh = prSwRfb->ucChnlNum;
++
++			nicRxdChNumTranslate(prSwRfb->eRfBand, &ucCh);
++			awdlMonRxEth(h, prSwRfb->u2PacketLen,
++				nicChannelNum2Freq(ucCh,
++					prSwRfb->eRfBand) / 1000,
++				-50);
++			nicRxReturnRFB(prAdapter, prSwRfb);
++			return;
++		}
+ 	}
+ 
+ 	fgDrop = FALSE;
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index 800495a..2f51866 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -77,6 +77,9 @@ static const struct TX_RESOURCE_CONTROL
+ #endif
+ };
+ 
++uint8_t g_awdl_nic_flags;
++atomic_t g_awdl_txs_logs = ATOMIC_INIT(0);
++
+ /* Traffic settings per TC */
+ static const struct TX_TC_TRAFFIC_SETTING
+ 	arTcTrafficSettings[NET_TC_NUM] = {
+@@ -6130,6 +6133,8 @@ uint32_t nicTxDirectStartXmitMain(void *pvPacket,
+ 						STA_REC_INDEX_BMCAST;
+ 					ucTC = nicTxWmmTc2ResTc(prAdapter,
+ 						prMsduInfo->ucBssIndex,
++						(g_awdl_nic_flags & AWDL_NF_ACQ) ?
++						NET_TC_WMM_AC_VO_INDEX :
+ 						NET_TC_BMC_INDEX);
+ 					break;
+ 				}
+diff --git a/nic/que_mgt.c b/nic/que_mgt.c
+index 66bb4e9..5ae724e 100644
+--- a/nic/que_mgt.c
++++ b/nic/que_mgt.c
+@@ -1240,6 +1240,8 @@ struct MSDU_INFO *qmEnqueueTxPackets(struct ADAPTER *prAdapter,
+ 						TX_QUEUE_INDEX_BMCAST];
+ 					ucTC = nicTxWmmTc2ResTc(prAdapter,
+ 						prCurrentMsduInfo->ucBssIndex,
++						(g_awdl_nic_flags & AWDL_NF_ACQ) ?
++						NET_TC_WMM_AC_VO_INDEX :
+ 						NET_TC_BMC_INDEX);
+ 					break;
+ 				}
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index c894f44..613dfd7 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2981,13 +2981,26 @@ static bool g_awdl_tx_p2p;
+ /* awdl_ctl flags byte: bit0 keeps the P2P device BSS on the channel;
+  * bit1 sends data frames on the data queue of the awdl_ctl interface's
+  * own BSS even when it is a P2P one (a GO on p2p0, on the AWDL address);
+- * bit2 sends action frames that way too. bit1/bit2 are for running with
++ * bit2 sends action frames that way too. bit3: AWDL_NF_ACQ (nic_tx.h). bit1/bit2 are for running with
+  * the station disconnected, when the AIS BSS drops everything.
+  */
+ #define AWDL_F_KEEP	BIT(0)
+ #define AWDL_F_TX_DEV	BIT(1)
+ #define AWDL_F_ACT_DATAQ	BIT(2)
++/* bit4: unicast AWDL peers get a STA_REC (and WTBL) on the GO's BSS, so
++ * frames to them leave on their own entry; the GO's BMC entry is held by
++ * the firmware while it has no clients.
++ */
++#define AWDL_F_PEER_STA	BIT(4)
++/* bit5: a GO also sends each multicast AWDL data frame as unicast to every
++ * peer it has a STA_REC for; its BMC queue only goes out after DTIM
++ * beacons, rarely while the peer listens on our channel.
++ */
++#define AWDL_F_MC2UC	BIT(5)
+ static uint8_t g_awdl_flags;
++#define AWDL_MAX_PEERS 8
++static uint8_t g_awdl_peers[AWDL_MAX_PEERS][ETH_ALEN];
++static int g_awdl_npeers;
+ static atomic_t g_awdl_tx_logs = ATOMIC_INIT(0);
+ static struct sk_buff_head g_awdl_txq;
+ static struct work_struct g_awdl_tx_work, g_awdl_create_work;
+@@ -3057,6 +3070,75 @@ static uint64_t awdl_radiotap_rate(const uint8_t *rt, uint16_t rtlen)
+ /* Data frames go on the data queue: the management path holds one frame
+  * at a time and drops the one in flight when the next comes.
+  */
++struct AWDL_PEER_REQ {
++	uint8_t bss;
++	uint8_t mac[ETH_ALEN];
++};
++
++/* main thread (kalIoctl): a STA_REC for an AWDL peer on the GO's BSS */
++static uint32_t awdlOidAddPeer(struct ADAPTER *prAdapter, void *pvBuf,
++		uint32_t u4Len, uint32_t *pu4Out)
++{
++	struct AWDL_PEER_REQ *r = pvBuf;
++	struct BSS_INFO *prBss;
++	struct STA_RECORD *prStaRec;
++
++	*pu4Out = sizeof(*r);
++	if (u4Len < sizeof(*r))
++		return WLAN_STATUS_INVALID_LENGTH;
++	prBss = GET_BSS_INFO_BY_INDEX(prAdapter, r->bss);
++	if (!prBss || !IS_BSS_ACTIVE(prBss))
++		return WLAN_STATUS_FAILURE;
++	prStaRec = cnmGetStaRecByAddress(prAdapter, r->bss, r->mac);
++	if (!prStaRec) {
++		prStaRec = cnmStaRecAlloc(prAdapter, STA_TYPE_P2P_GC, r->bss,
++			r->mac);
++		if (!prStaRec)
++			return WLAN_STATUS_RESOURCES;
++		prStaRec->u2BSSBasicRateSet = prBss->u2BSSBasicRateSet;
++		prStaRec->u2OperationalRateSet = RATE_SET_OFDM;
++		prStaRec->u2DesiredNonHTRateSet = RATE_SET_OFDM;
++		prStaRec->ucPhyTypeSet = PHY_TYPE_SET_802_11AN;
++		prStaRec->ucDesiredPhyTypeSet = PHY_TYPE_SET_802_11AN;
++		prStaRec->ucNonHTBasicPhyType = PHY_TYPE_OFDM_INDEX;
++		prStaRec->fgHasBasicPhyType = TRUE;
++		prStaRec->u2HtCapInfo = HT_CAP_INFO_SHORT_GI_20M;
++		prStaRec->fgIsQoS = FALSE;
++		nicTxUpdateStaRecDefaultRate(prAdapter, prStaRec);
++		cnmStaRecChangeState(prAdapter, prStaRec, STA_STATE_1);
++	}
++	if (prStaRec->ucStaState != STA_STATE_3)
++		cnmStaRecChangeState(prAdapter, prStaRec, STA_STATE_3);
++	pr_info("awdl peer %pM sta=%u widx=%u bss=%u valid=%d\n", r->mac,
++		prStaRec->ucIndex, prStaRec->ucWlanIndex, r->bss,
++		prStaRec->fgIsValid);
++	return WLAN_STATUS_SUCCESS;
++}
++
++/* worker context: make sure a unicast peer has a STA_REC before sending */
++static void awdl_ensure_peer(struct GLUE_INFO *prGl, uint8_t idx,
++		const uint8_t *a1)
++{
++	struct AWDL_PEER_REQ r;
++	uint32_t n = 0;
++	int i;
++
++	if (is_multicast_ether_addr(a1))
++		return;
++	for (i = 0; i < g_awdl_npeers; i++)
++		if (ether_addr_equal(g_awdl_peers[i], a1))
++			return;
++	r.bss = idx;
++	ether_addr_copy(r.mac, a1);
++	if (kalIoctl(prGl, awdlOidAddPeer, &r, sizeof(r), &n) !=
++	    WLAN_STATUS_SUCCESS) {
++		pr_info("awdl peer %pM add failed\n", a1);
++		return;
++	}
++	if (g_awdl_npeers < AWDL_MAX_PEERS)
++		ether_addr_copy(g_awdl_peers[g_awdl_npeers++], a1);
++}
++
+ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 		uint16_t rtlen, const uint8_t *frame, size_t len)
+ {
+@@ -3088,6 +3170,29 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 			b ? b->eBand : 0, frame[0], len);
+ 	if (!b)
+ 		return -EINVAL;
++	if ((g_awdl_flags & AWDL_F_PEER_STA) && len >= 10 &&
++	    b->eNetworkType == NETWORK_TYPE_P2P)
++		awdl_ensure_peer(prGl, idx, frame + 4);
++	if ((g_awdl_flags & AWDL_F_MC2UC) && len >= 10 &&
++	    b->eNetworkType == NETWORK_TYPE_P2P &&
++	    is_multicast_ether_addr(frame + 4) && (frame[0] & 0x0c) == 0x08) {
++		int i;
++
++		for (i = 0; i < g_awdl_npeers; i++) {
++			skb = kalPacketAlloc(prGl, len, TRUE, &buf);
++			if (!skb)
++				break;
++			kalMemCopy(buf, frame, len);
++			ether_addr_copy(buf + 4, g_awdl_peers[i]);
++			skb_put(skb, len);
++			skb->dev = wdev->netdev;
++			GLUE_SET_PKT_FLAG(skb, ENUM_PKT_802_11_MGMT);
++			GLUE_SET_PKT_COOKIE(skb,
++				(AWDL_COOKIE_MAGIC << AWDL_COOKIE_SHIFT) |
++				awdl_radiotap_rate(rt, rtlen));
++			kalHardStartXmit(skb, wdev->netdev, prGl, idx);
++		}
++	}
+ 	skb = kalPacketAlloc(prGl, len, TRUE, &buf);
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -3135,7 +3240,11 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 			} else if (wdev && rtlen <= skb->len &&
+ 			    skb->len - rtlen >= 24 &&
+ 			    (skb->data[rtlen] & 0x0c) != 0x04) {
+-				if (g_awdl_freq)
++				/* a GO (via_dev) is on the channel already: no
++				 * channel, so its own BSS sends it, not the
++				 * P2P device's off-channel path
++				 */
++				if (g_awdl_freq && !via_dev)
+ 					chan = ieee80211_get_channel(
+ 						g_awdl_wiphy, g_awdl_freq);
+ 				if (g_awdl_tx_p2p || via_dev)
+@@ -3293,6 +3402,27 @@ void awdlMonRx(const uint8_t *frame, uint16_t len, int freq, int8_t sig)
+ 	netif_rx(skb);
+ }
+ 
++/* A frame the hardware already turned into 802.3 (the peer has a WTBL on
++ * our GO): rebuild the 802.11 data header owly expects, in the AWDL BSS.
++ */
++void awdlMonRxEth(const uint8_t *eth, uint16_t len, int freq, int8_t sig)
++{
++	uint8_t *h = kmalloc(len + 24 - ETH_HLEN, GFP_ATOMIC);
++
++	if (!h || len < ETH_HLEN) {
++		kfree(h);
++		return;
++	}
++	memset(h, 0, 24);
++	h[0] = 0x08;
++	memcpy(h + 4, eth, ETH_ALEN);			/* A1 = DA */
++	memcpy(h + 10, eth + ETH_ALEN, ETH_ALEN);	/* A2 = SA */
++	memcpy(h + 16, g_awdl_bssid, ETH_ALEN);
++	memcpy(h + 24, eth + ETH_HLEN, len - ETH_HLEN);
++	awdlMonRx(h, len + 24 - ETH_HLEN, freq, sig);
++	kfree(h);
++}
++
+ void awdlMonCleanup(void)
+ {
+ 	if (!g_awdl_inited)
+@@ -3335,6 +3465,9 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	/* flags byte (optional): see AWDL_F_* */
+ 	g_awdl_flags = data_len >= 5 ? p[4] : 0;
+ 	atomic_set(&g_awdl_tx_logs, 0);
++	g_awdl_nic_flags = g_awdl_flags;
++	g_awdl_npeers = 0;
++	atomic_set(&g_awdl_txs_logs, 60);
+ 	if (data_len >= 5 && (p[4] & AWDL_F_KEEP) && g_awdl_freq)
+ 		mod_delayed_work(system_wq, &g_awdl_keep_work, 0);
+ 	else if (data_len >= 5)
+diff --git a/os/linux/include/gl_vendor.h b/os/linux/include/gl_vendor.h
+index 370632b..e90202d 100644
+--- a/os/linux/include/gl_vendor.h
++++ b/os/linux/include/gl_vendor.h
+@@ -1729,6 +1729,7 @@ int mtk_cfg80211_vendor_awdl_raw_tx(struct wiphy *wiphy,
+ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	struct wireless_dev *wdev, const void *data, int data_len);
+ void awdlMonRx(const uint8_t *frame, uint16_t len, int freq, int8_t sig);
++void awdlMonRxEth(const uint8_t *eth, uint16_t len, int freq, int8_t sig);
+ void awdlMonCleanup(void);
+ bool awdlMonUp(void);
+ 
+diff --git a/wlan_drv_gen4m_6878.mod b/wlan_drv_gen4m_6878.mod
+new file mode 100644
+index 0000000..16442dd
+--- /dev/null
++++ b/wlan_drv_gen4m_6878.mod
+@@ -0,0 +1,174 @@
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/plat/mt6878/plat_priv.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/agent/agent.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/service/service_test.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/service/test_engine.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/glue/osal/gen4m/sys_adaption_gen4m.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/glue/osal/gen4m/net_adaption_gen4m.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wlan_service/glue/hal/gen4m/operation_gen4m.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/dump.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/wlan_lib.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/wlan_oid.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/wlan_bow.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/mot_config.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/debug.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/wlan_p2p.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/common/wlan_he.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_tx.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_rx.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_pwr_mgt.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_rate.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/cmd_buf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/que_mgt.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_cmd_event.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_umac.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/radiotap.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_ext_cmd_event.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_txd_v2.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/nic_rxd_v2.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nic/p2p_nic.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_init.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_kal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_bow.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_wext.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_wext_priv.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_ate_agent.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_qa_agent.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_hook_api.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_rst.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_cfg80211.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_proc.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_vendor.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_custom.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/platform.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_emi.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_csi.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_sa_log.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_ics.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_reg_rule.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_cmd_validate.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_met_log.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_sys_lock.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_fw_log.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_coredump.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_p2p.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_p2p_cfg80211.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_p2p_init.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_p2p_kal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_nan.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_vendor_nan.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/gl_vendor_ndp.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/hal_pdma.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/kal_pdma.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/dbg_pdma.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/sw_wfdma.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/common/hif_mem.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/os/linux/hif/axi/axi.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/ais_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/aaa_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/assoc.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/auth.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/bss.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/cnm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/cnm_timer.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/cnm_mem.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/hem_mbox.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/mib.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/privacy.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rate.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rlm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rlm_domain.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/reg_rule.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rlm_obss.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rlm_protection.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rrm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/fils.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rsn.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/saa_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/scan.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/scan_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/scan_cache.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/swcr.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/roaming_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/tkip_mic.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/hs20.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/tdls.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/wnm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/qosmap.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/wmm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/mddp.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/thrm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/ie_sort.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/mscs.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/rtt.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/mlr.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/wlan_ring.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/gcm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/stats.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/ap_selection.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_dev_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_dev_state.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_role_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_role_state.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_func.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_scan.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_ie.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_rlm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_assoc.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_bss.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_rlm_obss.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/p2p_link.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/wapi.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/he_ie.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/he_rlm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/twt_req_fsm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/twt.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/mgmt/twt_planner.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/cmm_asic_common.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/fw_log.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/cmm_asic_connac2x.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/dbg_connac2x.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/pre_cal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/common/fw_dl.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/soc7_0/soc7_0.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/soc7_0/dbg_soc7_0.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/chips/soc7_0/hal_dmashdl_soc7_0.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/FourWayHandShake.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/utils/common.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha1.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha1-internal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha1-prf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-wrap.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-internal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-unwrap.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-internal-enc.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-internal-dec.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-siv.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-ctr.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/aes-omac1.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-prf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-internal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/pbkdf2-sha256.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha384-internal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha512-internal.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha384-prf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha384.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha256-kdf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/crypto/sha384-kdf.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_dev.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nanDiscovery.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nanScheduler.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nanReg.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_data_engine.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_data_engine_util.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_ranging.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_txm.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/nan/nan_sec.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/ap/wpa_auth.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/common/wpa_common.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/rsn_supp/wpa.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/wpa_supplicant/wpas_glue.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/wpa_supplicant/wpa_supplicant.o
++/home/bhupendrasharma/Projects/scout_dump/airdrop/lb/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m/wpa_supp/src/ap/wpa_auth_glue.o
+-- 
+2.56.1
+
