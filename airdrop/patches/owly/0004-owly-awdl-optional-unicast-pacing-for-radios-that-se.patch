@@ -1,0 +1,216 @@
+From 457ebc13b34455f2105bc25aeb71ec54bc6b29aa Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:42:55 +0530
+Subject: [PATCH] owly-awdl: optional unicast pacing for radios that send at
+ once
+
+tx_air_ahead_us keeps at most that much airtime queued in the radio and
+gives it no frame that would still be going out after the shared slots
+end. Off (0) by default; not yet measured on scout.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/owly-awdl/src/node.rs             | 58 ++++++++++++++++++++++++
+ crates/owly-radio/src/config.rs          |  9 ++++
+ crates/owly-radio/src/injection/mod.rs   |  3 ++
+ crates/owly-radio/src/injection/setup.rs |  4 ++
+ crates/owly-radio/tests/hwsim.rs         |  2 +
+ crates/owly-radio/tests/injection.rs     |  2 +
+ 6 files changed, 78 insertions(+)
+
+diff --git a/crates/owly-awdl/src/node.rs b/crates/owly-awdl/src/node.rs
+index 48050e2..a6833f8 100644
+--- a/crates/owly-awdl/src/node.rs
++++ b/crates/owly-awdl/src/node.rs
+@@ -124,6 +124,13 @@ pub struct Config {
+     /// for radios whose firmware never sends group frames from an ad-hoc
+     /// cell and resets when its queue stalls (Intel 8265).
+     pub unicast_groups: bool,
++    /// Unicast pacing, for a radio that sends what it's given at once and
++    /// can't hold it back for a peer's slot (scout): keep at most this many
++    /// microseconds of frames queued in it, and give it none that would
++    /// still be going out once the shared slot ends. 0 is off.
++    pub air_ahead_us: u64,
++    /// Pacing: a frame's airtime beyond its bytes (preamble, ACK, backoff).
++    pub air_overhead_us: u64,
+ }
+ 
+ impl Config {
+@@ -142,6 +149,8 @@ impl Config {
+             rssi_threshold: Some(-65),
+             neighbour_echo: true,
+             max_peers: MAX_PEERS,
++            air_ahead_us: 0,
++            air_overhead_us: AIR_OVERHEAD_US,
+             unicast_groups: false,
+         }
+     }
+@@ -205,6 +214,8 @@ pub const MAX_PEERS: usize = 512;
+ /// later, so the host's queue isn't flooded.
+ const BURST: usize = 64;
+ const BURST_PAUSE_US: u64 = 500;
++/// Pacing: a frame's airtime beyond its bytes, at about 64 Mbit/s.
++const AIR_OVERHEAD_US: u64 = 300;
+ /// The most packets in one A-MSDU.
+ const AMSDU_PACKETS: usize = 8;
+ /// What a peer that announces no HT capabilities is assumed to take.
+@@ -234,6 +245,8 @@ pub struct Node {
+     next_echo: Time,
+     /// Set when a burst was cut short.
+     resume: Option<Time>,
++    /// Pacing: when the radio is done with the unicast it was given.
++    air_free: Time,
+     /// The sync master and its channel, while its sequence has no slot on
+     /// ours (a shared radio).
+     no_overlap: Option<(MacAddr, u8)>,
+@@ -260,6 +273,7 @@ impl Node {
+             awdl_seq: 0,
+             echo_seq: 0,
+             resume: None,
++            air_free: now,
+             no_overlap: None,
+             stats: Stats::default(),
+         }
+@@ -733,6 +747,47 @@ impl Node {
+     /// slot both are on the same channel, clear of the 3 TU guard at its
+     /// edges unless the neighbouring slot is shared too.
+     fn unicast_wait(&self, peer: &Peer, now: Time) -> u64 {
++        let w = self.slot_wait(peer, now);
++        if w > 0 || self.cfg.air_ahead_us == 0 {
++            return w;
++        }
++        // Pacing: the radio still has this much to send.
++        let queued = self.air_free.since(now);
++        if queued > self.cfg.air_ahead_us {
++            return queued - self.cfg.air_ahead_us;
++        }
++        // A full frame given now would finish by `done`; past the end of
++        // the shared slots it's lost, so wait for the next ones.
++        let done = queued + self.air_us(1500);
++        let left = self.shared_left_us(peer, now);
++        if done + UNICAST_GUARD_US > left {
++            return left.max(1);
++        }
++        0
++    }
++
++    /// Microseconds of air a frame of `len` bytes takes, at about 64 Mbit/s.
++    fn air_us(&self, len: usize) -> u64 {
++        self.cfg.air_overhead_us + len as u64 / 8
++    }
++
++    /// How long both stay on the same channel from `now`: to the end of
++    /// this run of shared slots.
++    fn shared_left_us(&self, peer: &Peer, now: Time) -> u64 {
++        if !self.same_channel(peer, now) {
++            return 0;
++        }
++        let mut left = self.clock.next_slot_us(now);
++        for _ in 0..crate::channel::SLOTS {
++            if !self.same_channel(peer, now.plus(left + 1)) {
++                break;
++            }
++            left += SLOT_US;
++        }
++        left
++    }
++
++    fn slot_wait(&self, peer: &Peer, now: Time) -> u64 {
+         let next = self.clock.next_slot_us(now);
+         if !self.same_channel(peer, now) {
+             return next;
+@@ -849,6 +904,9 @@ impl Node {
+             };
+             self.stats.tx_unicast += batch.len() as u64;
+             *sent += 1;
++            if self.cfg.air_ahead_us > 0 {
++                self.air_free = self.air_free.max(now).plus(self.air_us(bytes.len()));
++            }
+             out.push(Action::Transmit {
+                 at: now,
+                 frame: Frame {
+diff --git a/crates/owly-radio/src/config.rs b/crates/owly-radio/src/config.rs
+index 6b73b00..bac5acb 100644
+--- a/crates/owly-radio/src/config.rs
++++ b/crates/owly-radio/src/config.rs
+@@ -47,6 +47,13 @@ pub struct Config {
+     pub hostapd: Option<PathBuf>,
+     #[serde(default)]
+     pub tx_amsdu: bool,
++    /// Unicast pacing: keep at most this many microseconds of frames in the
++    /// radio, and none that would still be going out after the shared slot
++    /// ends. 0 or absent: off.
++    pub tx_air_ahead_us: Option<u64>,
++    /// Pacing: the airtime a frame costs beyond its bytes (preamble, ACK,
++    /// backoff), in microseconds.
++    pub tx_air_overhead_us: Option<u64>,
+     pub awdl_mac: Option<String>,
+     /// Shared mode with Wi-Fi not connected: run AWDL alone on this
+     /// frequency (5745 for channel 149, where Apple devices spend most slots).
+@@ -111,6 +118,8 @@ impl Config {
+             aggregation: self.aggregation,
+             tx_rate,
+             tx_amsdu: self.tx_amsdu,
++            tx_air_ahead_us: self.tx_air_ahead_us.unwrap_or(0),
++            tx_air_overhead_us: self.tx_air_overhead_us,
+             hostapd: self.hostapd.unwrap_or_else(crate::injection::hostapd),
+             quirks: Quirks::load(Path::new(quirks::OVERRIDES))?,
+             run_dir,
+diff --git a/crates/owly-radio/src/injection/mod.rs b/crates/owly-radio/src/injection/mod.rs
+index d27f02a..035ab7c 100644
+--- a/crates/owly-radio/src/injection/mod.rs
++++ b/crates/owly-radio/src/injection/mod.rs
+@@ -101,6 +101,9 @@ pub struct Settings {
+     pub tx_rate: Option<owly_awdl::TxRate>,
+     /// Unicast as A-MSDUs, where the peer takes them.
+     pub tx_amsdu: bool,
++    /// Unicast pacing (see [`owly_awdl::Config::air_ahead_us`]); 0 is off.
++    pub tx_air_ahead_us: u64,
++    pub tx_air_overhead_us: Option<u64>,
+     /// Shared mode: the AWDL address, where the station's MAC can't carry
+     /// AWDL (the scout driver ACKs AWDL on its P2P device's address).
+     pub awdl_mac: Option<crate::radio::MacAddr>,
+diff --git a/crates/owly-radio/src/injection/setup.rs b/crates/owly-radio/src/injection/setup.rs
+index 6e1039d..0148ce1 100644
+--- a/crates/owly-radio/src/injection/setup.rs
++++ b/crates/owly-radio/src/injection/setup.rs
+@@ -338,6 +338,10 @@ impl Setup<'_> {
+             awdl.no_ack = no_ack;
+         }
+         awdl.amsdu = self.settings.tx_amsdu;
++        awdl.air_ahead_us = self.settings.tx_air_ahead_us;
++        if let Some(o) = self.settings.tx_air_overhead_us {
++            awdl.air_overhead_us = o;
++        }
+         awdl.unicast_groups = self.station.quirk.unicast_groups;
+         Prepared {
+             mode,
+diff --git a/crates/owly-radio/tests/hwsim.rs b/crates/owly-radio/tests/hwsim.rs
+index 865151f..7680735 100644
+--- a/crates/owly-radio/tests/hwsim.rs
++++ b/crates/owly-radio/tests/hwsim.rs
+@@ -210,6 +210,8 @@ fn settings(station: &str, mode: &str, run: &Path) -> Settings {
+         aggregation: None,
+         tx_rate: None,
+         tx_amsdu: false,
++        tx_air_ahead_us: 0,
++        tx_air_overhead_us: None,
+         awdl_mac: None,
+         standalone_freq: None,
+         hostapd: PathBuf::from("/usr/bin/hostapd"),
+diff --git a/crates/owly-radio/tests/injection.rs b/crates/owly-radio/tests/injection.rs
+index 910d2b6..96c0df9 100644
+--- a/crates/owly-radio/tests/injection.rs
++++ b/crates/owly-radio/tests/injection.rs
+@@ -449,6 +449,8 @@ impl Fx {
+             aggregation: None,
+             tx_rate: None,
+             tx_amsdu: false,
++            tx_air_ahead_us: 0,
++            tx_air_overhead_us: None,
+             awdl_mac: None,
+         standalone_freq: None,
+             hostapd: self.dir.path().join("hostapd"),
+-- 
+2.56.1
+

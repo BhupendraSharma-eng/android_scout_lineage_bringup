@@ -1,0 +1,239 @@
+From 8509f44af59cdd86ec1a840b0d8754359d4b771e Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:42:38 +0530
+Subject: [PATCH] awdl: GO peers from RX, TX status totals, persistent retry
+ option
+
+- an Apple AWDL action frame received on a GO (flag bit4) adds its sender
+  as a peer at once, so multicast copies reach it before any unicast has
+  gone; discovery no longer depends on owly pinging first
+- awdl_ctl prints and clears per-status AWDL TX totals (unicast, group)
+- bit6 (AWDL_NF_PERSIST): retry until a 200 ms lifetime instead of 30
+  tries; measured slower (0.91 vs 1.27 MB/s), kept off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/wlan_lib.c            |  4 ++
+ include/nic/nic_tx.h         |  7 ++++
+ nic/nic_rx.c                 |  2 +
+ nic/nic_tx.c                 |  7 ++++
+ os/linux/gl_cfg80211.c       | 80 +++++++++++++++++++++++++++++++++++-
+ os/linux/include/gl_vendor.h |  1 +
+ 6 files changed, 99 insertions(+), 2 deletions(-)
+
+diff --git a/common/wlan_lib.c b/common/wlan_lib.c
+index bb16bb8..cbc0e94 100644
+--- a/common/wlan_lib.c
++++ b/common/wlan_lib.c
+@@ -11099,6 +11099,10 @@ wlanPktTxDone(struct ADAPTER *prAdapter,
+ 		prMsduInfo,
+ 		rTxDoneStatus);
+ #endif
++	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie))
++		atomic_inc(&g_awdl_txs_cnt[
++			prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST]
++			[rTxDoneStatus < 8 ? rTxDoneStatus : 7]);
+ 	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie) &&
+ 	    atomic_add_unless(&g_awdl_txs_logs, -1, 0))
+ 		pr_info("awdl txs bss=%u widx=%u sta=%u tc=%u pid=%u da=%pM st=%u\n",
+diff --git a/include/nic/nic_tx.h b/include/nic/nic_tx.h
+index 137b716..4dd415b 100644
+--- a/include/nic/nic_tx.h
++++ b/include/nic/nic_tx.h
+@@ -809,7 +809,14 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+  * doesn't hold it for its DTIM. g_awdl_txs_logs: TX statuses left to log.
+  */
+ #define AWDL_NF_ACQ	BIT(3)
++/* bit6: AWDL frames retry until a lifetime runs out (AWDL_PERSIST_MS),
++ * not for 30 tries: a peer away on another channel misses all 30.
++ */
++#define AWDL_NF_PERSIST	BIT(6)
++#define AWDL_PERSIST_MS	200
+ extern uint8_t g_awdl_nic_flags;
++/* AWDL TX statuses since the last awdl_ctl: [0] unicast, [1] group */
++extern atomic_t g_awdl_txs_cnt[2][8];
+ extern atomic_t g_awdl_txs_logs;
+ #define AWDL_IS_MSDU(_m) ((_m)->fgIs802_11 && \
+ 	(_m)->ucPktType == ENUM_PKT_802_11_MGMT && \
+diff --git a/nic/nic_rx.c b/nic/nic_rx.c
+index 720e2c3..ab32046 100644
+--- a/nic/nic_rx.c
++++ b/nic/nic_rx.c
+@@ -4078,6 +4078,8 @@ uint32_t nicRxProcessActionFrame(struct ADAPTER *prAdapter,
+ 					RCPI_TO_dBm(nicRxGetRcpiValueFromRxv(
+ 						prAdapter, RCPI_MODE_MAX,
+ 						prSwRfb)));
++				/* A2: the sender, an AWDL peer */
++				awdlNotePeer((uint8_t *)prSwRfb->pvHeader + 10);
+ 				break;
+ 			}
+ 		}
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index 2f51866..831c6e3 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -79,6 +79,7 @@ static const struct TX_RESOURCE_CONTROL
+ 
+ uint8_t g_awdl_nic_flags;
+ atomic_t g_awdl_txs_logs = ATOMIC_INIT(0);
++atomic_t g_awdl_txs_cnt[2][8];
+ 
+ /* Traffic settings per TC */
+ static const struct TX_TC_TRAFFIC_SETTING
+@@ -3571,6 +3572,12 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ 				nicTxSetPktFixedRateOption(prAdapter,
+ 					prMsduInfo, (uint16_t)(u8C & 0xffff),
+ 					0, !!(u8C & AWDL_COOKIE_SGI), FALSE);
++			if (g_awdl_nic_flags & AWDL_NF_PERSIST) {
++				nicTxSetPktRetryLimit(prMsduInfo,
++					TX_DESC_TX_COUNT_NO_LIMIT);
++				nicTxSetPktLifeTime(prAdapter, prMsduInfo,
++					AWDL_PERSIST_MS);
++			}
+ 		}
+ #endif
+ 
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 613dfd7..3f45285 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -3001,6 +3001,11 @@ static uint8_t g_awdl_flags;
+ #define AWDL_MAX_PEERS 8
+ static uint8_t g_awdl_peers[AWDL_MAX_PEERS][ETH_ALEN];
+ static int g_awdl_npeers;
++static DEFINE_MUTEX(g_awdl_peer_lock);
++static DEFINE_SPINLOCK(g_awdl_rxpeer_lock);
++static uint8_t g_awdl_rxpeer[ETH_ALEN];
++static bool g_awdl_rxpeer_set;
++static struct work_struct g_awdl_peer_work;
+ static atomic_t g_awdl_tx_logs = ATOMIC_INIT(0);
+ static struct sk_buff_head g_awdl_txq;
+ static struct work_struct g_awdl_tx_work, g_awdl_create_work;
+@@ -3125,18 +3130,69 @@ static void awdl_ensure_peer(struct GLUE_INFO *prGl, uint8_t idx,
+ 
+ 	if (is_multicast_ether_addr(a1))
+ 		return;
++	mutex_lock(&g_awdl_peer_lock);
+ 	for (i = 0; i < g_awdl_npeers; i++)
+ 		if (ether_addr_equal(g_awdl_peers[i], a1))
+-			return;
++			goto out;
+ 	r.bss = idx;
+ 	ether_addr_copy(r.mac, a1);
+ 	if (kalIoctl(prGl, awdlOidAddPeer, &r, sizeof(r), &n) !=
+ 	    WLAN_STATUS_SUCCESS) {
+ 		pr_info("awdl peer %pM add failed\n", a1);
+-		return;
++		goto out;
+ 	}
+ 	if (g_awdl_npeers < AWDL_MAX_PEERS)
+ 		ether_addr_copy(g_awdl_peers[g_awdl_npeers++], a1);
++out:
++	mutex_unlock(&g_awdl_peer_lock);
++}
++
++/* RX of an AWDL action frame (any context): a GO adds the sender as a
++ * peer right away, so multicast reaches it before any unicast is sent.
++ */
++void awdlNotePeer(const uint8_t *mac)
++{
++	unsigned long fl;
++	int i;
++
++	if (!(g_awdl_flags & AWDL_F_PEER_STA) || !g_awdl_tx_p2p ||
++	    is_multicast_ether_addr(mac))
++		return;
++	for (i = 0; i < READ_ONCE(g_awdl_npeers); i++)
++		if (ether_addr_equal(g_awdl_peers[i], mac))
++			return;
++	spin_lock_irqsave(&g_awdl_rxpeer_lock, fl);
++	ether_addr_copy(g_awdl_rxpeer, mac);
++	g_awdl_rxpeer_set = true;
++	spin_unlock_irqrestore(&g_awdl_rxpeer_lock, fl);
++	schedule_work(&g_awdl_peer_work);
++}
++
++static void awdl_peer_work_fn(struct work_struct *w)
++{
++	struct GLUE_INFO *prGl = NULL;
++	struct wireless_dev *wdev = g_awdl_tx_wdev;
++	struct BSS_INFO *b;
++	uint8_t mac[ETH_ALEN];
++	unsigned long fl;
++	bool set;
++	uint8_t idx;
++
++	spin_lock_irqsave(&g_awdl_rxpeer_lock, fl);
++	set = g_awdl_rxpeer_set;
++	g_awdl_rxpeer_set = false;
++	ether_addr_copy(mac, g_awdl_rxpeer);
++	spin_unlock_irqrestore(&g_awdl_rxpeer_lock, fl);
++	if (!set || !g_awdl_wiphy || !wdev || !wdev->netdev)
++		return;
++	WIPHY_PRIV(g_awdl_wiphy, prGl);
++	if (!prGl || !prGl->prAdapter)
++		return;
++	idx = wlanGetBssIdx(wdev->netdev);
++	b = IS_BSS_INDEX_VALID(idx) ?
++		GET_BSS_INFO_BY_INDEX(prGl->prAdapter, idx) : NULL;
++	if (b && b->eNetworkType == NETWORK_TYPE_P2P && IS_BSS_ACTIVE(b))
++		awdl_ensure_peer(prGl, idx, mac);
+ }
+ 
+ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+@@ -3357,6 +3413,7 @@ static void awdl_init_once(void)
+ 		return;
+ 	skb_queue_head_init(&g_awdl_txq);
+ 	INIT_WORK(&g_awdl_tx_work, awdl_tx_work_fn);
++	INIT_WORK(&g_awdl_peer_work, awdl_peer_work_fn);
+ 	INIT_WORK(&g_awdl_create_work, awdl_create_work_fn);
+ 	INIT_DELAYED_WORK(&g_awdl_keep_work, awdl_keep_work_fn);
+ 	g_awdl_inited = true;
+@@ -3430,6 +3487,7 @@ void awdlMonCleanup(void)
+ 	g_awdl_freq = 0;
+ 	cancel_delayed_work_sync(&g_awdl_keep_work);
+ 	cancel_work_sync(&g_awdl_create_work);
++	cancel_work_sync(&g_awdl_peer_work);
+ 	if (g_awdl_mon) {
+ 		struct net_device *dev = g_awdl_mon;
+ 
+@@ -3465,6 +3523,24 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	/* flags byte (optional): see AWDL_F_* */
+ 	g_awdl_flags = data_len >= 5 ? p[4] : 0;
+ 	atomic_set(&g_awdl_tx_logs, 0);
++	{
++		int g, i;
++
++		for (g = 0; g < 2; g++) {
++			pr_info("awdl txs %s: ok=%d life=%d rts=%d mpdu=%d aging=%d flush=%d other=%d+%d\n",
++				g ? "group" : "unicast",
++				atomic_xchg(&g_awdl_txs_cnt[g][0], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][1], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][2], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][3], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][4], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][5], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][6], 0),
++				atomic_xchg(&g_awdl_txs_cnt[g][7], 0));
++			for (i = 0; i < 8; i++)
++				atomic_set(&g_awdl_txs_cnt[g][i], 0);
++		}
++	}
+ 	g_awdl_nic_flags = g_awdl_flags;
+ 	g_awdl_npeers = 0;
+ 	atomic_set(&g_awdl_txs_logs, 60);
+diff --git a/os/linux/include/gl_vendor.h b/os/linux/include/gl_vendor.h
+index e90202d..c304d5e 100644
+--- a/os/linux/include/gl_vendor.h
++++ b/os/linux/include/gl_vendor.h
+@@ -1729,6 +1729,7 @@ int mtk_cfg80211_vendor_awdl_raw_tx(struct wiphy *wiphy,
+ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	struct wireless_dev *wdev, const void *data, int data_len);
+ void awdlMonRx(const uint8_t *frame, uint16_t len, int freq, int8_t sig);
++void awdlNotePeer(const uint8_t *mac);
+ void awdlMonRxEth(const uint8_t *eth, uint16_t len, int freq, int8_t sig);
+ void awdlMonCleanup(void);
+ bool awdlMonUp(void);
+-- 
+2.56.1
+

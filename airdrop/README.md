@@ -121,7 +121,7 @@ receiver therefore stops at the cpio `TRAILER!!!` entry. The archive also carrie
 
 ## Running with Owly
 
-1. Build the driver with patches 0001–0009 (`build/build_wlan.sh`) and swap it in as above. Patches 0003–0008
+1. Build the driver with patches 0001–0010 (`build/build_wlan.sh`) and swap it in as above. Patches 0003–0008
    only change behaviour when `awdl_ctl` is given flags above 1, so connected mode is the same as with 0002.
 2. Cross-build Owly with the NDK (`cargo build --release --target aarch64-linux-android -p owly-cli -p owlyd`)
    and push `owly`, `owlyd`, `awdl_probe`, `iw` and `phone/owly/*.sh` to `/data/local/tmp`; put `radio.toml`,
@@ -145,6 +145,13 @@ receiver therefore stops at the cpio `TRAILER!!!` entry. The archive also carrie
   - The GO's BMC queue only drains after its DTIM beacons, rarely while the Mac listens on our channel, so mDNS
     went unanswered. Flag 32 also sends each multicast AWDL data frame as unicast to every peer.
   - GO management frames go on its own BSS, not the P2P device's off-channel path (status 3).
+- Patch 0010 registers a peer as soon as one of its AWDL action frames arrives (before, discovery waited for
+  owly's first unicast and was flaky), and makes each `awdl_ctl` print per-status AWDL TX totals.
+- Speed: on ch149 the data phase runs at about 1.27 MB/s. About 1.3% of unicast frames fail after 30 retries,
+  because a burst handed to the radio late in a shared slot is still going out after the peer has left. Each
+  loss costs a TCP retransmission and halves the window. Owly patch 0004 adds optional pacing
+  (`tx_air_ahead_us` in `radio.toml`, off by default) that keeps the radio's queue short and stops before the
+  slot ends; it is not yet measured. Larger gains would need A-MPDU towards the peer and an 80 MHz GO.
 - Channel: 149 (`standalone_freq = 5745`, the default) is the Mac's AirDrop home channel. There the ping RTT
   is 30–130 ms; on 44 it was 300–440 ms. Android also sends some IPv6 (MLD, mDNS) out of `p2p0` while it is
   a GO.
