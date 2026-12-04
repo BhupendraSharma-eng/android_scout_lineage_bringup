@@ -1,0 +1,67 @@
+From da8850afdbac0d976bbed53be981ac61f37cd5ea Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 07:03:43 +0000
+Subject: [PATCH 2/2] gadget: read sys.usb.controller at use time
+
+Motorola USB secure mode sets sys.usb.controller to "none" during boot
+and restores it after the gadget HAL has started. Using the value cached
+at start, the HAL unbound the gadget and USB data stayed dead until the
+HAL was restarted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I69156dc599a74ec20037dfb6e3cb8ef3516805d0
+---
+ aidl/gadget/UsbGadget.cpp | 6 +++---
+ aidl/gadget/UsbGadget.h   | 5 +++++
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/aidl/gadget/UsbGadget.cpp b/aidl/gadget/UsbGadget.cpp
+index fb00cd1..f8eeba2 100644
+--- a/aidl/gadget/UsbGadget.cpp
++++ b/aidl/gadget/UsbGadget.cpp
+@@ -46,7 +46,7 @@ UsbGadget::UsbGadget() {
+ }
+ 
+ static inline std::string getUdcNodeHelper(const std::string path) {
+-    return UDC_PATH + kGadgetName + "/" + path;
++    return UDC_PATH + gadgetName() + "/" + path;
+ }
+ 
+ void currentFunctionsAppliedCallback(bool functionsApplied, void* payload) {
+@@ -248,7 +248,7 @@ ScopedAStatus UsbGadget::reset(const shared_ptr<IUsbGadgetCallback>& callback,
+ 
+     usleep(kDisconnectWaitUs);
+ 
+-    if (!WriteStringToFile(kGadgetName, PULLUP_PATH)) {
++    if (!WriteStringToFile(gadgetName(), PULLUP_PATH)) {
+         ALOGI("Gadget cannot be pulled up");
+         if (callback) callback->resetCb(Status::ERROR, in_transactionId);
+         return ScopedAStatus::fromServiceSpecificErrorWithMessage(-1, "Gadget cannot be pulled up");
+@@ -279,7 +279,7 @@ Status UsbGadget::setupFunctions(long functions, const shared_ptr<IUsbGadgetCall
+ 
+     // Pull up the gadget right away when there are no ffs functions.
+     if (!ffsEnabled) {
+-        if (!WriteStringToFile(kGadgetName, PULLUP_PATH)) return Status::ERROR;
++        if (!WriteStringToFile(gadgetName(), PULLUP_PATH)) return Status::ERROR;
+         mCurrentUsbFunctionsApplied = true;
+         if (callback)
+             callback->setCurrentUsbFunctionsCb(functions, Status::SUCCESS, in_transactionId);
+diff --git a/aidl/gadget/UsbGadget.h b/aidl/gadget/UsbGadget.h
+index 5185d70..de31a5a 100644
+--- a/aidl/gadget/UsbGadget.h
++++ b/aidl/gadget/UsbGadget.h
+@@ -57,6 +57,11 @@ using ::std::shared_ptr;
+ using ::std::string;
+ 
+ const std::string kGadgetName = GetProperty("sys.usb.controller", "");
++// Current controller: vendor init may switch sys.usb.controller to "none" and back after the
++// HAL has started (Motorola USB secure mode), so do not rely on the value cached above.
++static inline std::string gadgetName() {
++    return GetProperty("sys.usb.controller", kGadgetName);
++}
+ 
+ #define UDC_PATH "/sys/class/udc/"
+ #define DEVICE "device/"
+-- 
+2.43.0
+

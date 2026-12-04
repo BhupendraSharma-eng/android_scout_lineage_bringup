@@ -1,0 +1,60 @@
+From ec1d156282c87231ad708240c0612503847d5bbc Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 11:14:17 +0000
+Subject: [PATCH 1/2] usb gadget: drop init-made function links on teardown
+
+In configfs mode 1 init links functions as f1, f2, ... while resetGadget()
+only removes function*. A leftover init link made the HAL fail to link the
+same function again, so MTP/PTP/tethering never switched on.
+
+Change-Id: I8854abac27570ca9f109205e475d5de9b839384c
+---
+ aidl/gadget/UsbGadget.cpp | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/aidl/gadget/UsbGadget.cpp b/aidl/gadget/UsbGadget.cpp
+index 9c713c2..fb00cd1 100644
+--- a/aidl/gadget/UsbGadget.cpp
++++ b/aidl/gadget/UsbGadget.cpp
+@@ -16,6 +16,9 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#include <climits>
++#include <cstring>
++
+ #include <android-base/properties.h>
+ 
+ #include <aidl/android/frameworks/stats/IStats.h>
+@@ -97,10 +100,28 @@ ScopedAStatus UsbGadget::getUsbSpeed(const shared_ptr<IUsbGadgetCallback>& callb
+     return ScopedAStatus::ok();
+ }
+ 
++// configfs mode 1: init (init.usb.configfs.rc) links functions as f1, f2, ... while
++// resetGadget() only removes the links it made itself (function0, function1, ...).
++// A leftover init link makes the next link of the same function fail, so drop them too.
++// Only function links in configs/b.1 start with f (MaxPower, bmAttributes, strings do not).
++static void unlinkInitFunctions() {
++    DIR* config = opendir(CONFIG_PATH);
++    if (config == nullptr) return;
++    struct dirent* entry;
++    char path[PATH_MAX];
++    while ((entry = readdir(config)) != nullptr) {
++        if (entry->d_name[0] != 'f' || strncmp(entry->d_name, "function", 8) == 0) continue;
++        snprintf(path, sizeof(path), "%s%s", CONFIG_PATH, entry->d_name);
++        if (remove(path)) ALOGE("Unable to remove init link %s errno:%d", path, errno);
++    }
++    closedir(config);
++}
++
+ Status UsbGadget::tearDownGadget() {
+     if (Status(resetGadget()) != Status::SUCCESS) {
+         return Status::ERROR;
+     }
++    unlinkInitFunctions();
+ 
+     if (mMonitorFfs->isMonitorRunning()) {
+         mMonitorFfs->reset();
+-- 
+2.43.0
+

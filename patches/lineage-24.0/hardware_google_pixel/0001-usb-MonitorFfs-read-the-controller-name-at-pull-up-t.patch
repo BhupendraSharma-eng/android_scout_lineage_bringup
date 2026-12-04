@@ -1,0 +1,94 @@
+From 43bf0964985385db8065f9fb835f9b1dd32c010c Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 07:03:43 +0000
+Subject: [PATCH] usb: MonitorFfs: read the controller name at pull-up time
+
+Vendor init may point sys.usb.controller at "none" while USB data is
+blocked (Motorola USB secure mode during boot) and restore it later. The
+name cached at construction kept writing "none" to UDC, unbinding the
+gadget that init had just bound, so USB data never came up after boot.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5b65a92c71a21a5f4f3bae06b224b557c7823032
+---
+ usb/MonitorFfs.cpp                | 15 ++++++++++++---
+ usb/include/pixelusb/MonitorFfs.h |  2 ++
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/usb/MonitorFfs.cpp b/usb/MonitorFfs.cpp
+index c040c12..8f734c9 100644
+--- a/usb/MonitorFfs.cpp
++++ b/usb/MonitorFfs.cpp
+@@ -19,6 +19,7 @@
+ #include "include/pixelusb/MonitorFfs.h"
+ 
+ #include <android-base/file.h>
++#include <android-base/properties.h>
+ #include <android-base/stringprintf.h>
+ #include <sys/epoll.h>
+ #include <sys/eventfd.h>
+@@ -35,6 +36,7 @@ namespace google {
+ namespace pixel {
+ namespace usb {
+ 
++using ::android::base::GetProperty;
+ using ::android::base::WriteStringToFile;
+ using ::android::base::StringAppendF;
+ using ::std::chrono::microseconds;
+@@ -150,7 +152,7 @@ void *MonitorFfs::startMonitorFd(void *param) {
+     // notify here if the endpoints are already present.
+     if (monitorFfs->mFfsEndpointsPresent) {
+         usleep(kPullUpDelay);
+-        if (WriteStringToFile(monitorFfs->mGadgetName, PULLUP_PATH)) {
++        if (WriteStringToFile(monitorFfs->gadgetName(), PULLUP_PATH)) {
+             std::lock_guard<std::mutex> lock(monitorFfs->mLock);
+             monitorFfs->mCurrentUsbFunctionsApplied = true;
+             monitorFfs->mCallback(monitorFfs->mCurrentUsbFunctionsApplied, monitorFfs->mPayload);
+@@ -221,7 +223,7 @@ void *MonitorFfs::startMonitorFd(void *param) {
+                             kPullUpDelay)
+                             usleep(kPullUpDelay);
+ 
+-                        if (WriteStringToFile(monitorFfs->mGadgetName, PULLUP_PATH)) {
++                        if (WriteStringToFile(monitorFfs->gadgetName(), PULLUP_PATH)) {
+                             std::lock_guard<std::mutex> lock(monitorFfs->mLock);
+                             monitorFfs->mCurrentUsbFunctionsApplied = true;
+                             monitorFfs->mCallback(monitorFfs->mCurrentUsbFunctionsApplied,
+@@ -257,6 +259,13 @@ void *MonitorFfs::startMonitorFd(void *param) {
+     return NULL;
+ }
+ 
++// The controller name is read at use time: vendor init may point sys.usb.controller at
++// "none" while USB data is blocked (e.g. Motorola USB secure mode during boot) and restore
++// it later. A name cached at HAL start would keep unbinding the gadget.
++std::string MonitorFfs::gadgetName() const {
++    return GetProperty("sys.usb.controller", mGadgetName);
++}
++
+ void MonitorFfs::reset() {
+     std::lock_guard<std::mutex> lock(mLockFd);
+     uint64_t flag = 100;
+@@ -294,7 +303,7 @@ bool MonitorFfs::isMonitorRunning() {
+ }
+ 
+ bool MonitorFfs::isUsbGadgetMode() {
+-    std::string gadgetPath = std::string(kSysClassUdcPath) + mGadgetName;
++    std::string gadgetPath = std::string(kSysClassUdcPath) + gadgetName();
+ 
+     // if the path is null, the device isn't in Usb Gadget Mode.
+     if (access(gadgetPath.c_str(), F_OK)) {
+diff --git a/usb/include/pixelusb/MonitorFfs.h b/usb/include/pixelusb/MonitorFfs.h
+index 4bee800..6899b74 100644
+--- a/usb/include/pixelusb/MonitorFfs.h
++++ b/usb/include/pixelusb/MonitorFfs.h
+@@ -66,6 +66,8 @@ class MonitorFfs {
+     void *mPayload;
+     // Name of the USB gadget. Used for pullup.
+     const char *const mGadgetName;
++    // Current controller name (sys.usb.controller), mGadgetName as fallback.
++    std::string gadgetName() const;
+     // Monitor State
+     bool mMonitorRunning;
+     // Represents whether all the functionfs endpoints are present
+-- 
+2.43.0
+
