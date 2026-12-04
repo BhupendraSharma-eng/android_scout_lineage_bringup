@@ -7,14 +7,15 @@ goal is AirDrop with Macs and iPhones, using [owl](https://github.com/seemoo-lab
 
 **Status:**
 
-- **Working:** the phone joins a Mac's AWDL cluster while wlan0 stays connected to the AP:
-  - owl syncs to the Mac.
-  - The Mac lists the phone as an awdl0 neighbour.
-  - IPv6 over awdl0 works (ping6 phone → Mac).
-- **Still in progress:**
-  - opendrop on top.
-  - BLE AirDrop advertisement.
-  - Channel stability.
+- **Working: Mac → phone AirDrop.** The phone shows up in Finder's AirDrop window (Everyone mode),
+  and photos and PDFs arrive intact in `/sdcard/Download/AirDrop`. The phone joins the Mac's
+  AWDL cluster while wlan0 stays connected to the AP.
+- **Not yet:**
+  - Phone → Mac. Apple receivers only start their AirDrop server after a BLE AirDrop
+    advertisement, which isn't sent yet.
+  - Receiving the peer's multicast. The MTK MAC drops group-addressed data frames for a BSSID it
+    isn't joined to, so the phone never hears the Mac's mDNS queries. opendrop re-announces
+    every few seconds instead.
 
 The approach changes the Wi-Fi driver module only. It needs root (KernelSU) and a one-off `insmod` of
 the rebuilt driver. Nothing is flashed.
@@ -39,7 +40,11 @@ with TA set to the AWDL MAC.
 
 - `patches/wlan-core-gen4m/`: driver patch, for Motorola tag `MMI-A171VCH.41-15` of
   `vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m`.
-- `patches/owl/`: the Android port of owl.
+- `patches/owl/`: the Android port of owl, channel 36 support, and a configurable peer timeout
+  (`OWL_PEER_TIMEOUT_MS`).
+- `patches/opendrop/`: receiving from current macOS. It handles chunked request bodies, the
+  `application/x-dvzip` upload format (below), a unique mDNS host name on Android, and periodic
+  re-announcement (`OPENDROP_REANNOUNCE`).
 - `build/`:
   - `build_wlan.sh`: out-of-tree build of `wlan_drv_gen4m_6878.ko`.
   - `devcfg.vars`, `devcfg.cflags`: the device Kconfig, passed on the command line.
@@ -51,6 +56,9 @@ with TA set to the AWDL MAC.
 - `phone/`:
   - `swap.sh`: reloads the Wi-Fi driver in place.
   - `awdl_up.sh`: brings up AWDL and starts owl.
+  - `airdrop_recv.sh`: starts the opendrop receiver. It uses Termux's Python through
+    `termux_run.sh`, and needs `pkg install python python-pillow libarchive openssl-tool` and
+    `pip install opendrop`, with `patches/opendrop` applied to the installed package.
 
 ## Running it
 
@@ -62,7 +70,7 @@ with TA set to the AWDL MAC.
 4. Over **USB** adb, as root, run `sh swap.sh /data/local/tmp/wlan_awdl.ko`. Wi-Fi adb drops during the swap.
 5. Run `sh awdl_up.sh [awdl-mac] [channel]`. The defaults are a locally administered MAC and channel 149.
    You should get an `awdl0` interface with a link-local IPv6 address.
-6. Run opendrop on `awdl0`, for example in Termux.
+6. Run `sh airdrop_recv.sh [name]` and send from the Mac's AirDrop window.
 
 Swapping the driver has quirks:
 
@@ -73,9 +81,29 @@ Swapping the driver has quirks:
 - `setprop ctl.restart wlan_assistant` replays NVRAM, so the new module registers its chrdev and
   conninfra callbacks.
 
+## Channel choice
+
+The phone's radio sits on one channel. The keeper can't hop on AWDL's 16 TU slot schedule, so the
+AWDL channel has to overlap both the AP and the Mac's sequence:
+
+- A Mac whose AP is on 36 spends most AWDL slots on 149 while it's active. With the phone on 36,
+  the TLS handshakes time out. With the phone on 149, the AP link suffers (about 600 ms RTT).
+- With the AP on **44**, the Mac puts AWDL slots on 44. The phone then runs `awdl_up.sh <mac> 44`
+  with no AP penalty (26 ms RTT), and transfers work. Use 44 if the router allows it.
+
+## The `x-dvzip` upload format
+
+Current macOS uploads `Content-Type: application/x-dvzip` and no longer uses `x-cpio`. The body
+is an odc cpio archive cut into 128 KiB blocks. Each block starts with a big-endian `u32`:
+
+- If bit 31 is clear, the field is the length of a zlib stream.
+- If bit 31 is set, the low 31 bits are the length of a stored (uncompressed) block.
+
+The request isn't closed after the last block, because the sender waits for the response. The
+receiver therefore stops at the cpio `TRAILER!!!` entry. The archive also carries AppleDouble
+`._*` files.
+
 ## Known limits
 
-- The remain-on-channel keeper competes with wlan0's own channel. AWDL and the AP sharing a channel
-  behaves best.
 - The A3/BSSID filter on RX data is the fixed AWDL BSSID `00:25:00:ff:94:73`.
 - Android policy routing has no route for `awdl0`. `awdl_up.sh` adds table 97 and rules for it.

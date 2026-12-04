@@ -1,0 +1,53 @@
+From df7e2275fcd2f20f784ca511f2667d395b9c823d Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 19:01:44 +0530
+Subject: [PATCH 2/3] daemon: allow channel 36
+
+Lets AWDL sit on the infrastructure channel (5180) when the station
+interface is connected there, so the remain-on-channel keeper no longer
+pulls the radio away from the AP.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ daemon/owl.c  | 5 ++++-
+ src/channel.h | 1 +
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/daemon/owl.c b/daemon/owl.c
+index 6136d39..0ef9426 100644
+--- a/daemon/owl.c
++++ b/daemon/owl.c
+@@ -170,6 +170,9 @@ int main(int argc, char *argv[]) {
+ 		case 6:
+ 			chan = CHAN_OPCLASS_6;
+ 			break;
++		case 36: /* infrastructure channel; lets AWDL share the AP's channel */
++			chan = CHAN_OPCLASS_36;
++			break;
+ 		case 44:
+ 			chan = CHAN_OPCLASS_44;
+ 			break;
+@@ -177,7 +180,7 @@ int main(int argc, char *argv[]) {
+ 			chan = CHAN_OPCLASS_149;
+ 			break;
+ 		default:
+-			log_error("Unsupported channel %d (use 6, 44, or 149)", chan_num);
++			log_error("Unsupported channel %d (use 6, 36, 44, or 149)", chan_num);
+ 			return EXIT_FAILURE;
+ 	}
+ 
+diff --git a/src/channel.h b/src/channel.h
+index 10e60a8..74de80b 100644
+--- a/src/channel.h
++++ b/src/channel.h
+@@ -49,6 +49,7 @@ struct awdl_chan {
+ 
+ #define CHAN_NULL (struct awdl_chan) { { { 0, 0x00 } } }
+ #define CHAN_OPCLASS_6 (struct awdl_chan) { { { 6, 0x51 } } }
++#define CHAN_OPCLASS_36 (struct awdl_chan) { { { 36, 0x80 } } }
+ #define CHAN_OPCLASS_44 (struct awdl_chan) { { { 44, 0x80 } } }
+ #define CHAN_OPCLASS_149 (struct awdl_chan) { { { 149, 0x80 } } }
+ 
+-- 
+2.56.1
+

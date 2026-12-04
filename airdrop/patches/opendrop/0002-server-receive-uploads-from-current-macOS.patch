@@ -1,0 +1,197 @@
+From 6f5e3d8fa417d388d0b49896faf2b2e9cae413e5 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 19:29:50 +0530
+Subject: [PATCH 2/2] server: receive uploads from current macOS
+
+- application/x-dvzip: an odc cpio archive cut into blocks, each prefixed
+  by a big-endian u32. Bit 31 set marks a stored block, otherwise the
+  payload is zlib. The sender keeps the request open until we answer, so
+  stop at the cpio trailer instead of waiting for the end of the body.
+- Use a unique mDNS host name when the system reports "localhost"
+  (Android); a Mac otherwise resolves it on its infrastructure link.
+- OPENDROP_REANNOUNCE=<s> re-announces the service periodically for AWDL
+  stacks that cannot receive the peer's multicast queries.
+- Drop AppleDouble (._*) files, log HTTP chunk and block sizes, dump all
+  thread stacks on SIGUSR1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ opendrop/config.py |  8 +++--
+ opendrop/server.py | 82 +++++++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 84 insertions(+), 6 deletions(-)
+
+diff --git a/opendrop/config.py b/opendrop/config.py
+index c929a97..2751875 100644
+--- a/opendrop/config.py
++++ b/opendrop/config.py
+@@ -20,12 +20,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ import logging
+ import os
+ import random
++import re
+ import socket
+ import ssl
+ import subprocess
+ 
+-import os
+-
+ 
+ def resource_filename(package, path):
+     return os.path.join(os.path.dirname(__file__), path)
+@@ -76,6 +75,11 @@ class AirDropConfig:
+ 
+         if host_name is None:
+             host_name = socket.gethostname()
++            # Android reports "localhost"; a Mac resolves that name on its
++            # infrastructure interface and the upload connection then fails
++            if host_name in ("", "localhost"):
++                base = re.sub(r"[^A-Za-z0-9-]", "-", computer_name or "opendrop")
++                host_name = f"{base}-{random.randint(0, 0xFFFF):04x}"
+         self.host_name = host_name
+         if computer_name is None:
+             computer_name = host_name
+diff --git a/opendrop/server.py b/opendrop/server.py
+index 696fe89..cf943f8 100644
+--- a/opendrop/server.py
++++ b/opendrop/server.py
+@@ -18,11 +18,17 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ """
+ import io
+ import json
++import faulthandler
+ import logging
++import signal
++import threading
++import os
+ import platform
+ import plistlib
+ import socket
+ import time
++import zlib
++import struct
+ from http.server import BaseHTTPRequestHandler, HTTPServer
+ 
+ import libarchive
+@@ -33,6 +39,7 @@ from zeroconf import IPVersion, ServiceInfo, Zeroconf
+ from .util import AirDropUtil
+ 
+ logger = logging.getLogger(__name__)
++faulthandler.register(signal.SIGUSR1, all_threads=True)
+ 
+ 
+ class AirDropServer:
+@@ -92,6 +99,20 @@ class AirDropServer:
+             f"Announcing service: host {self.config.host_name}, address {self.ip_addr}, port {self.config.port}"
+         )
+         self.zeroconf.register_service(self.service_info)
++        interval = float(os.environ.get("OPENDROP_REANNOUNCE", "0"))
++        if interval > 0:
++            # Some AWDL stacks cannot receive the peer's multicast queries;
++            # keep announcing so the sender still learns about us.
++            def _reannounce():
++                while not self._stop_reannounce.wait(interval):
++                    try:
++                        self.zeroconf.update_service(self.service_info)
++                    except Exception as e:  # zeroconf closed while stopping
++                        logger.debug(f"re-announce failed: {e}")
++                        return
++
++            self._stop_reannounce = threading.Event()
++            threading.Thread(target=_reannounce, daemon=True).start()
+ 
+     def _init_server(self):
+         try:
+@@ -117,6 +138,8 @@ class AirDropServer:
+         self.http_server.serve_forever()
+ 
+     def stop(self):
++        if hasattr(self, "_stop_reannounce"):
++            self._stop_reannounce.set()
+         self.zeroconf.unregister_all_services()
+         self.http_server.shutdown()
+ 
+@@ -255,7 +278,8 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
+         self.wfile.write(ask_resp_binary)
+ 
+     def handle_upload(self):
+-        if self.headers.get("content-type", "").lower() != "application/x-cpio":
++        content_type = self.headers.get("content-type", "").lower()
++        if content_type not in ("application/x-cpio", "application/x-dvzip"):
+             logger.warning(
+                 f"Unsupported content-type: {self.headers.get('content-type')}"
+             )
+@@ -290,7 +314,9 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
+ 
+             def _next_chunk(self):
+                 if self.chunk is None or len(self.chunk) == 0:
+-                    length = int(self.rfile.readline().rstrip(), 16)
++                    line = self.rfile.readline()
++                    length = int(line.split(b";")[0].strip(), 16)
++                    logger.debug(f"http chunk {length}")
+                     self.chunk = self.rfile.read(length)
+                     self.rfile.readline()  # strip trailing \n\r
+ 
+@@ -310,10 +336,58 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
+             with libarchive.read.stream_reader(stream) as archive:
+                 libarchive.extract.extract_entries(archive, flags)
+ 
+-        logger.info("Receiving file(s) ...")
++        logger.info(f"Receiving file(s) ({content_type}) ...")
+         start = time.time()
+         reader = HTTPChunkedReader(self.rfile)
+-        extract_stream(reader)
++        if content_type == "application/x-dvzip":
++            # Recent macOS: a cpio (odc) archive cut into zlib blocks, each
++            # prefixed with a big-endian u32 length. The sender keeps the
++            # request open until we answer, so stop at the cpio trailer.
++            def read_exact(n):
++                data = b""
++                while len(data) < n:
++                    buf = reader.read(n - len(data))
++                    if not buf:
++                        raise EOFError("upload ended mid-block")
++                    data += buf
++                return data
++
++            cpio = f"airdrop-{self.headers.get('TransferID', int(start))}.cpio"
++            tail = b""
++            raw = open(cpio + ".raw", "wb") if os.environ.get("OPENDROP_KEEP_RAW") else None
++            with open(cpio, "wb") as f:
++                while True:
++                    hdr = read_exact(4)
++                    (length,) = struct.unpack(">I", hdr)
++                    if raw is not None:
++                        raw.write(hdr)
++                    if length & 0x80000000:
++                        # stored block: payload did not compress
++                        length &= 0x7FFFFFFF
++                        data = read_exact(length)
++                        block = data
++                    else:
++                        data = read_exact(length)
++                        block = zlib.decompress(data)
++                    if raw is not None:
++                        raw.write(data)
++                    f.write(block)
++                    logger.debug(f"dvzip block hdr={hdr.hex()} {length} -> {len(block)} bytes")
++                    # the trailer can sit anywhere in the last block (it may
++                    # be zero-padded) or straddle two blocks
++                    if b"TRAILER!!!" in tail + block:
++                        break
++                    tail = block[-16:]
++            if raw is not None:
++                raw.close()
++            with libarchive.file_reader(cpio) as archive:
++                libarchive.extract.extract_entries(archive)
++            os.remove(cpio)
++            for name in os.listdir("."):
++                if name.startswith("._"):  # AppleDouble metadata
++                    os.remove(name)
++        else:
++            extract_stream(reader)
+ 
+         transferred = reader.total / 1024.0 / 1024.0
+         speed = transferred / (time.time() - start)
+-- 
+2.56.1
+

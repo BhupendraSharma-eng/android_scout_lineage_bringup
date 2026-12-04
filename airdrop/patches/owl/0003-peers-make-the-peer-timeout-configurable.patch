@@ -1,0 +1,32 @@
+From e1207437853cac4a380ade222428c716dc6d5293 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 19:29:50 +0530
+Subject: [PATCH 3/3] peers: make the peer timeout configurable
+
+OWL_PEER_TIMEOUT_MS overrides the 2 s default. A radio that cannot follow
+the peer's channel sequence hears it only in a few slots per period, and
+dropping the peer also deletes its neighbour entry, which breaks the link.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/peers.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/peers.c b/src/peers.c
+index a56d0c4..91c5330 100644
+--- a/src/peers.c
++++ b/src/peers.c
+@@ -31,6 +31,10 @@
+ void awdl_peer_state_init(struct awdl_peer_state *state) {
+ 	state->peers = awdl_peers_init();
+ 	state->timeout = PEERS_DEFAULT_TIMEOUT;
++	/* a radio that cannot follow the peer's channel sequence hears it rarely */
++	const char *t = getenv("OWL_PEER_TIMEOUT_MS");
++	if (t && atoi(t) > 0)
++		state->timeout = (uint64_t) atoi(t) * 1000;
+ 	state->clean_interval = PEERS_DEFAULT_CLEAN_INTERVAL;
+ }
+ 
+-- 
+2.56.1
+
