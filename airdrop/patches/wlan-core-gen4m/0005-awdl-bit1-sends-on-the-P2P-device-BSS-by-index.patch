@@ -1,0 +1,96 @@
+From 9a6ad76aa526695799b1ede7ca6cebadaba99a1f Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:53:44 +0530
+Subject: [PATCH 5/8] awdl: bit1 sends on the P2P device BSS by index
+
+p2p0's netdev maps to the P2P role BSS, which is inactive without a
+group, so the queue dropped every frame. The P2P device BSS is the one
+the remain-on-channel keeps active, on the AWDL address. Logs with
+pr_info, since REQ INFO is filtered at the default level.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ os/linux/gl_cfg80211.c | 54 ++++++++++++++++++++++++++----------------
+ 1 file changed, 34 insertions(+), 20 deletions(-)
+
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index bd4f922..e743f1d 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -3061,31 +3061,45 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 		uint16_t rtlen, const uint8_t *frame, size_t len)
+ {
+ 	struct GLUE_INFO *prGl = NULL;
++	struct BSS_INFO *b;
++	struct sk_buff *skb;
++	uint8_t *buf = NULL;
++	uint8_t idx;
+ 
+ 	if (!g_awdl_wiphy || !wdev || !wdev->netdev)
+ 		return -ENODEV;
+ 	WIPHY_PRIV(g_awdl_wiphy, prGl);
+-	if (prGl && prGl->prAdapter && atomic_inc_return(&g_awdl_tx_logs) <= 4) {
+-		uint8_t idx = wlanGetBssIdx(wdev->netdev);
+-
+-		if (IS_BSS_INDEX_VALID(idx)) {
+-			struct BSS_INFO *b = GET_BSS_INFO_BY_INDEX(
+-				prGl->prAdapter, idx);
+-
+-			DBGLOG(REQ, INFO,
+-				"awdl tx %s bss=%u active=%d conn=%d ch=%u band=%u fc=%02x len=%zu\n",
+-				wdev->netdev->name, idx,
+-				b ? IS_BSS_ACTIVE(b) : -1,
+-				b ? b->eConnectionState : -1,
+-				b ? b->ucPrimaryChannel : 0,
+-				b ? b->eBand : 0, frame[0], len);
+-		}
+-	}
+-	if (!prGl)
++	if (!prGl || !prGl->prAdapter)
+ 		return -ENODEV;
+-	return _mtk_cfg80211_mgmt_tx_via_data_path(prGl, wdev, frame, len,
+-		(AWDL_COOKIE_MAGIC << AWDL_COOKIE_SHIFT) |
++	/* The P2P device BSS, not the one p2p0's netdev maps to (the P2P
++	 * role BSS, inactive without a group): it is the BSS the
++	 * remain-on-channel keeps active, on the AWDL address. The queue
++	 * drops frames for an inactive BSS, which is what the AIS BSS is
++	 * with the station disconnected.
++	 */
++	idx = (g_awdl_flags & AWDL_F_TX_DEV) ?
++		prGl->prAdapter->ucP2PDevBssIdx : wlanGetBssIdx(wdev->netdev);
++	if (!IS_BSS_INDEX_VALID(idx))
++		return -EINVAL;
++	b = GET_BSS_INFO_BY_INDEX(prGl->prAdapter, idx);
++	if (atomic_inc_return(&g_awdl_tx_logs) <= 4)
++		pr_info("awdl tx %s bss=%u active=%d conn=%d ch=%u band=%u fc=%02x len=%zu\n",
++			wdev->netdev->name, idx,
++			b ? IS_BSS_ACTIVE(b) : -1,
++			b ? b->eConnectionState : -1,
++			b ? b->ucPrimaryChannel : 0,
++			b ? b->eBand : 0, frame[0], len);
++	skb = kalPacketAlloc(prGl, len, TRUE, &buf);
++	if (!skb)
++		return -ENOMEM;
++	kalMemCopy(buf, frame, len);
++	skb_put(skb, len);
++	skb->dev = wdev->netdev;
++	GLUE_SET_PKT_FLAG(skb, ENUM_PKT_802_11_MGMT);
++	GLUE_SET_PKT_COOKIE(skb, (AWDL_COOKIE_MAGIC << AWDL_COOKIE_SHIFT) |
+ 		awdl_radiotap_rate(rt, rtlen));
++	return kalHardStartXmit(skb, wdev->netdev, prGl, idx) ==
++		WLAN_STATUS_SUCCESS ? 0 : -EINVAL;
+ }
+ 
+ static void awdl_tx_work_fn(struct work_struct *w)
+@@ -3318,7 +3332,7 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 		mod_delayed_work(system_wq, &g_awdl_keep_work, 0);
+ 	else if (data_len >= 5)
+ 		cancel_delayed_work(&g_awdl_keep_work);
+-	DBGLOG(REQ, INFO, "awdl_ctl freq=%u p2p=%d flags=%#x\n", g_awdl_freq,
++	pr_info("awdl_ctl freq=%u p2p=%d flags=%#x\n", g_awdl_freq,
+ 		g_awdl_tx_p2p, g_awdl_flags);
+ 	return 0;
+ }
+-- 
+2.56.1
+

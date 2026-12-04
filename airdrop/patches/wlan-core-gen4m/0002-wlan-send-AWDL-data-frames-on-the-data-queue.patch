@@ -1,0 +1,291 @@
+From 2cb4409215a4d23886a8ec19b1c80faa048bac62 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 21:53:30 +0530
+Subject: [PATCH 2/8] wlan: send AWDL data frames on the data queue
+
+The AIS management TX path keeps one frame in flight and drops it when
+the next one arrives, which capped AWDL at ~80 frames/s with constant
+TCP retransmits. Data frames from awdlmon0 now go on the data queue
+(CFG_SUPPORT_TX_MGMT_USE_DATAQ, restored: packet type, cookie in
+skb->mark), tagged so they are sent unencrypted, unaggregated, without
+nl80211 TX status, at the rate radiotap asks for. awdlmon0 takes MTUs
+up to 8192 for A-MSDUs.
+---
+ common/wlan_lib.c        |  4 +--
+ include/config.h         |  3 +-
+ include/nic/nic_tx.h     | 12 +++++++
+ nic/nic_tx.c             | 30 +++++++++++++++--
+ nic/nic_txd_v2.c         |  7 ++--
+ os/linux/gl_cfg80211.c   | 72 +++++++++++++++++++++++++++++++++++++++-
+ os/linux/include/gl_os.h | 11 ++++++
+ 7 files changed, 130 insertions(+), 9 deletions(-)
+
+diff --git a/common/wlan_lib.c b/common/wlan_lib.c
+index 9e9818f..0cd701b 100644
+--- a/common/wlan_lib.c
++++ b/common/wlan_lib.c
+@@ -11034,7 +11034,6 @@ wlanPktTxDone(struct ADAPTER *prAdapter,
+ 	struct EVENT_TX_DONE *prTxDone = prMsduInfo->prTxDone;
+ #if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+ 	struct WLAN_MAC_HEADER *prWlanHeader = NULL;
+-	void *pvPacket = NULL;
+ 	uint8_t *pucBuf = NULL;
+ 	uint32_t u4PacketLen = 0;
+ 	u_int8_t fgIsSuccess = FALSE;
+@@ -11113,7 +11112,8 @@ wlanPktTxDone(struct ADAPTER *prAdapter,
+ #endif /* CFG_SUPPORT_TDLS */
+ 
+ #if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-	if (prMsduInfo->ucPktType == ENUM_PKT_802_11_MGMT) {
++	if (prMsduInfo->ucPktType == ENUM_PKT_802_11_MGMT &&
++	    !AWDL_IS_COOKIE(prMsduInfo->u8Cookie)) {
+ 
+ 		u4PacketLen = kalQueryPacketLength(prMsduInfo->prPacket);
+ 		kalGetPacketBufHeadManipulate(prMsduInfo->prPacket, &pucBuf,
+diff --git a/include/config.h b/include/config.h
+index 2d216fb..da43085 100644
+--- a/include/config.h
++++ b/include/config.h
+@@ -2524,7 +2524,8 @@
+  *------------------------------------------------------------------------------
+  */
+ #ifndef CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-#define CFG_SUPPORT_TX_MGMT_USE_DATAQ  0
++/* scout AWDL sends its data frames on the data queue */
++#define CFG_SUPPORT_TX_MGMT_USE_DATAQ  1
+ #endif
+ 
+ /*------------------------------------------------------------------------------
+diff --git a/include/nic/nic_tx.h b/include/nic/nic_tx.h
+index a51262a..764d7cd 100644
+--- a/include/nic/nic_tx.h
++++ b/include/nic/nic_tx.h
+@@ -789,6 +789,18 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+  * (maybe not synchronized with FW --> SN is needed)
+  */
+ 
++/* scout AWDL: 802.11 frames from awdlmon0 on the data queue carry this in
++ * their 32-bit cookie: 0xAD in bits 31..24, bit 17 = rate valid, bit 16 =
++ * short GI, bits 15..0 = rate code. They aren't encrypted, aggregated or
++ * reported.
++ */
++#define AWDL_COOKIE_MAGIC	0xADULL
++#define AWDL_COOKIE_SHIFT	24
++#define AWDL_IS_COOKIE(c)	\
++	((((uint64_t)(c)) >> AWDL_COOKIE_SHIFT) == AWDL_COOKIE_MAGIC)
++#define AWDL_COOKIE_RATE_VALID	BIT(17)
++#define AWDL_COOKIE_SGI		BIT(16)
++
+ struct MSDU_INFO {
+ 	struct QUE_ENTRY rQueEntry;
+ 	void *prHead;	/* Pointer to buffer */
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index 33cae47..bae7d46 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -3434,9 +3434,18 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ #endif /* CFG_SUPPORT_WIFI_SYSDVT */
+ 	prMsduInfo->ucUserPriority = GLUE_GET_PKT_TID(prPacket);
+ #if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-	if (GLUE_TEST_PKT_FLAG(prPacket, ENUM_PKT_802_11_MGMT))
++	if (GLUE_TEST_PKT_FLAG(prPacket, ENUM_PKT_802_11_MGMT)) {
+ 		prMsduInfo->ucMacHeaderLength = WLAN_MAC_MGMT_HEADER_LEN;
+-	else
++		if (AWDL_IS_COOKIE(GLUE_GET_PKT_COOKIE(prPacket))) {
++			uint8_t *pucFc;
++
++			kalGetPacketBuf(prPacket, &pucFc);
++			/* QoS data has a 2-byte QoS control field */
++			if ((pucFc[0] & 0x0c) == 0x08 && (pucFc[0] & 0x80))
++				prMsduInfo->ucMacHeaderLength =
++					WLAN_MAC_MGMT_HEADER_LEN + 2;
++		}
++	} else
+ #endif
+ 	prMsduInfo->ucMacHeaderLength = GLUE_GET_PKT_HEADER_LEN(
+ 						prPacket);
+@@ -3513,7 +3522,8 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ 		}
+ 
+ #if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-		if (GLUE_TEST_PKT_FLAG(prPacket, ENUM_PKT_802_11_MGMT)) {
++		if (GLUE_TEST_PKT_FLAG(prPacket, ENUM_PKT_802_11_MGMT) &&
++		    !AWDL_IS_COOKIE(GLUE_GET_PKT_COOKIE(prPacket))) {
+ 			fgIsLowestRate = TRUE;
+ 			fgIsHighPrioQ = TRUE;
+ 		}
+@@ -3536,6 +3546,20 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ 			/* Set BSS/STA lowest basic rate */
+ 			prMsduInfo->ucRateMode = MSDU_RATE_MODE_LOWEST_RATE;
+ 
++#if CFG_SUPPORT_TX_MGMT_USE_DATAQ
++		if (GLUE_TEST_PKT_FLAG(prPacket, ENUM_PKT_802_11_MGMT) &&
++		    AWDL_IS_COOKIE(GLUE_GET_PKT_COOKIE(prPacket))) {
++			uint64_t u8C = GLUE_GET_PKT_COOKIE(prPacket);
++
++			/* not in the AP's Block Ack session */
++			prMsduInfo->u4Option |= MSDU_OPT_NO_AGGREGATE;
++			if (u8C & AWDL_COOKIE_RATE_VALID)
++				nicTxSetPktFixedRateOption(prAdapter,
++					prMsduInfo, (uint16_t)(u8C & 0xffff),
++					0, !!(u8C & AWDL_COOKIE_SGI), FALSE);
++		}
++#endif
++
+ #if CFG_SUPPORT_WIFI_SYSDVT && CFG_SUPPORT_TX_MGMT_USE_DATAQ
+ 		if (fgIsHighPrioQ)
+ 			/* Set higher priority */
+diff --git a/nic/nic_txd_v2.c b/nic/nic_txd_v2.c
+index a26bf89..69d5aa2 100644
+--- a/nic/nic_txd_v2.c
++++ b/nic/nic_txd_v2.c
+@@ -406,8 +406,11 @@ void nic_txd_v2_compose(
+ 	/* TID */
+ 	HAL_MAC_CONNAC2X_TXD_SET_TID(prTxDesc, prMsduInfo->ucUserPriority);
+ 
+-	/* Protection */
+-	if (secIsProtectedFrame(prAdapter, prMsduInfo, prStaRec)) {
++	/* Protection; scout AWDL frames go out in the clear */
++	if (!(prMsduInfo->fgIs802_11 &&
++	      prMsduInfo->ucPktType == ENUM_PKT_802_11_MGMT &&
++	      AWDL_IS_COOKIE(prMsduInfo->u8Cookie)) &&
++	    secIsProtectedFrame(prAdapter, prMsduInfo, prStaRec)) {
+ 		/* Update Packet option, */
+ 		/* PF bit will be set in nicTxFillDescByPktOption() */
+ 		if ((prStaRec
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 097ea37..b213dcf 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -28,6 +28,7 @@
+ #include <linux/can/netlink.h>
+ #include <net/netlink.h>
+ #include <net/cfg80211.h>
++#include <net/ieee80211_radiotap.h>
+ #include "gl_cfg80211.h"
+ #include "gl_vendor.h"
+ #include "gl_p2p_os.h"
+@@ -2996,6 +2997,68 @@ static struct wireless_dev *awdl_p2p_wdev(void)
+ 	return NULL;
+ }
+ 
++/* The MTK rate code for the rate radiotap asks for, as an AWDL cookie's
++ * rate bits; 0 when it asks for none.
++ */
++static uint64_t awdl_radiotap_rate(const uint8_t *rt, uint16_t rtlen)
++{
++	struct ieee80211_radiotap_iterator it;
++	uint64_t v = 0;
++
++	if (ieee80211_radiotap_iterator_init(&it,
++			(struct ieee80211_radiotap_header *)rt, rtlen, NULL))
++		return 0;
++	while (!ieee80211_radiotap_iterator_next(&it)) {
++		switch (it.this_arg_index) {
++		case IEEE80211_RADIOTAP_RATE: {
++			static const struct { uint8_t r; uint16_t c; } m[] = {
++				{12, RATE_OFDM_6M}, {18, RATE_OFDM_9M},
++				{24, RATE_OFDM_12M}, {36, RATE_OFDM_18M},
++				{48, RATE_OFDM_24M}, {72, RATE_OFDM_36M},
++				{96, RATE_OFDM_48M}, {108, RATE_OFDM_54M},
++			};
++			int i;
++
++			for (i = 0; i < ARRAY_SIZE(m); i++)
++				if (m[i].r == it.this_arg[0])
++					v = AWDL_COOKIE_RATE_VALID | m[i].c;
++			break;
++		}
++		case IEEE80211_RADIOTAP_MCS: {
++			/* known, flags, mcs; one stream on this radio's path */
++			uint8_t mcs = it.this_arg[2];
++
++			if (mcs > 7)
++				mcs = 7;
++			v = AWDL_COOKIE_RATE_VALID |
++				(TX_MODE_HT_MM | (PHY_RATE_MCS0 + mcs));
++			if (it.this_arg[1] & IEEE80211_RADIOTAP_MCS_SGI)
++				v |= AWDL_COOKIE_SGI;
++			break;
++		}
++		}
++	}
++	return v;
++}
++
++/* Data frames go on the data queue: the management path holds one frame
++ * at a time and drops the one in flight when the next comes.
++ */
++static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
++		uint16_t rtlen, const uint8_t *frame, size_t len)
++{
++	struct GLUE_INFO *prGl = NULL;
++
++	if (!g_awdl_wiphy || !wdev || !wdev->netdev)
++		return -ENODEV;
++	WIPHY_PRIV(g_awdl_wiphy, prGl);
++	if (!prGl)
++		return -ENODEV;
++	return _mtk_cfg80211_mgmt_tx_via_data_path(prGl, wdev, frame, len,
++		(AWDL_COOKIE_MAGIC << AWDL_COOKIE_SHIFT) |
++		awdl_radiotap_rate(rt, rtlen));
++}
++
+ static void awdl_tx_work_fn(struct work_struct *w)
+ {
+ 	struct sk_buff *skb;
+@@ -3011,6 +3074,12 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 		if (skb->len >= 4) {
+ 			rtlen = skb->data[2] | (skb->data[3] << 8);
+ 			if (wdev && rtlen <= skb->len &&
++			    skb->len - rtlen >= 24 &&
++			    (skb->data[rtlen] & 0x0c) == 0x08 &&
++			    !g_awdl_tx_p2p) {
++				ret = awdl_tx_data(wdev, skb->data, rtlen,
++					skb->data + rtlen, skb->len - rtlen);
++			} else if (wdev && rtlen <= skb->len &&
+ 			    skb->len - rtlen >= 24 &&
+ 			    (skb->data[rtlen] & 0x0c) != 0x04) {
+ 				if (g_awdl_freq)
+@@ -3067,7 +3136,8 @@ static void awdl_mon_setup(struct net_device *dev)
+ 	dev->flags &= ~IFF_MULTICAST;
+ 	dev->priv_flags |= IFF_NO_QUEUE;
+ 	dev->mtu = 2304;
+-	dev->max_mtu = 2304;
++	/* room for A-MSDUs */
++	dev->max_mtu = 8192;
+ 	dev->needs_free_netdev = true;
+ 	eth_hw_addr_random(dev);
+ }
+diff --git a/os/linux/include/gl_os.h b/os/linux/include/gl_os.h
+index 9e2ee22..6412d3c 100644
+--- a/os/linux/include/gl_os.h
++++ b/os/linux/include/gl_os.h
+@@ -463,6 +463,9 @@ enum ENUM_PKT_FLAG {
+ 	ENUM_PKT_IP_FRAG,	/* fragmented IP packet */
+ #endif
+ 	ENUM_PKT_IPV6_HOP_BY_HOP, /* RX only */
++#if CFG_SUPPORT_TX_MGMT_USE_DATAQ
++	ENUM_PKT_802_11_MGMT,	/* 802.11 frame on the data queue */
++#endif
+ 	ENUM_PKT_FLAG_NUM
+ };
+ 
+@@ -1301,6 +1304,14 @@ enum BOOTMODE {
+ #define GLUE_GET_PKT_SEQ_NO(_p) \
+ 	    (GLUE_GET_PKT_PRIVATE_DATA(_p)->ucSeqNo)
+ 
++#if CFG_SUPPORT_TX_MGMT_USE_DATAQ
++/* cb is full: an 802.11 frame on the data queue keeps its cookie in mark */
++#define GLUE_SET_PKT_COOKIE(_p, _c) \
++	(((struct sk_buff *)(_p))->mark = (uint32_t)(_c))
++#define GLUE_GET_PKT_COOKIE(_p) \
++	((uint64_t)((struct sk_buff *)(_p))->mark)
++#endif
++
+ #define GLUE_SET_PKT_FLAG_PROF_MET(_p) \
+ 	    (GLUE_GET_PKT_PRIVATE_DATA(_p)->ucProfilingFlag |= BIT(0))
+ 
+-- 
+2.56.1
+

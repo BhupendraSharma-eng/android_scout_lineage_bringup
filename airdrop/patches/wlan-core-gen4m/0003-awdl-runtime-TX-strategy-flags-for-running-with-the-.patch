@@ -1,0 +1,119 @@
+From f52d034a4fcc5969ca1ccd619d70a9cd4749e559 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:42:50 +0530
+Subject: [PATCH 3/8] awdl: runtime TX strategy flags for running with the
+ station disconnected
+
+awdl_ctl's flags byte gains bit1 (data frames on the P2P device BSS's
+data queue) and bit2 (action frames on the data queue too), and the
+first frames after each awdl_ctl log which BSS they use and its state.
+Also frees the skb when the data path finds no valid BSS.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ os/linux/gl_cfg80211.c | 50 +++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 42 insertions(+), 8 deletions(-)
+
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index b213dcf..4554b34 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2765,8 +2765,10 @@ int _mtk_cfg80211_mgmt_tx_via_data_path(
+ 		GLUE_SET_PKT_FLAG(prSkb, ENUM_PKT_802_11_MGMT);
+ 		GLUE_SET_PKT_COOKIE(prSkb, u8GlCookie);
+ 		ucBssIndex = wlanGetBssIdx(wdev->netdev);
+-		if (!IS_BSS_INDEX_VALID(ucBssIndex))
++		if (!IS_BSS_INDEX_VALID(ucBssIndex)) {
++			kalPacketFree(prGlueInfo, prSkb);
+ 			return -EINVAL;
++		}
+ 		rStatus = kalHardStartXmit(prSkb,
+ 			wdev->netdev,
+ 			prGlueInfo,
+@@ -2976,6 +2978,17 @@ static struct wiphy *g_awdl_wiphy;
+ static uint32_t g_awdl_freq;
+ static struct wireless_dev *g_awdl_tx_wdev;
+ static bool g_awdl_tx_p2p;
++/* awdl_ctl flags byte: bit0 keeps the P2P device BSS on the channel;
++ * bit1 sends data frames on the data queue of the P2P device BSS (the
++ * one the remain-on-channel holds, with the AWDL address) instead of the
++ * caller's; bit2 sends action frames that way too. bit1/bit2 are for
++ * running with the station disconnected, when the AIS BSS has no channel.
++ */
++#define AWDL_F_KEEP	BIT(0)
++#define AWDL_F_TX_DEV	BIT(1)
++#define AWDL_F_ACT_DATAQ	BIT(2)
++static uint8_t g_awdl_flags;
++static atomic_t g_awdl_tx_logs = ATOMIC_INIT(0);
+ static struct sk_buff_head g_awdl_txq;
+ static struct work_struct g_awdl_tx_work, g_awdl_create_work;
+ static struct delayed_work g_awdl_keep_work;
+@@ -3052,6 +3065,22 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 	if (!g_awdl_wiphy || !wdev || !wdev->netdev)
+ 		return -ENODEV;
+ 	WIPHY_PRIV(g_awdl_wiphy, prGl);
++	if (prGl && prGl->prAdapter && atomic_inc_return(&g_awdl_tx_logs) <= 4) {
++		uint8_t idx = wlanGetBssIdx(wdev->netdev);
++
++		if (IS_BSS_INDEX_VALID(idx)) {
++			struct BSS_INFO *b = GET_BSS_INFO_BY_INDEX(
++				prGl->prAdapter, idx);
++
++			DBGLOG(REQ, INFO,
++				"awdl tx %s bss=%u active=%d conn=%d ch=%u band=%u fc=%02x len=%zu\n",
++				wdev->netdev->name, idx,
++				b ? IS_BSS_ACTIVE(b) : -1,
++				b ? b->eConnectionState : -1,
++				b ? b->ucPrimaryChannel : 0,
++				b ? b->eBand : 0, frame[0], len);
++		}
++	}
+ 	if (!prGl)
+ 		return -ENODEV;
+ 	return _mtk_cfg80211_mgmt_tx_via_data_path(prGl, wdev, frame, len,
+@@ -3064,7 +3093,8 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 	struct sk_buff *skb;
+ 
+ 	while ((skb = skb_dequeue(&g_awdl_txq)) != NULL) {
+-		struct wireless_dev *wdev = g_awdl_tx_p2p ?
++		bool via_dev = g_awdl_flags & AWDL_F_TX_DEV;
++		struct wireless_dev *wdev = (g_awdl_tx_p2p || via_dev) ?
+ 			awdl_p2p_wdev() : g_awdl_tx_wdev;
+ 		struct ieee80211_channel *chan = NULL;
+ 		uint16_t rtlen;
+@@ -3075,8 +3105,10 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 			rtlen = skb->data[2] | (skb->data[3] << 8);
+ 			if (wdev && rtlen <= skb->len &&
+ 			    skb->len - rtlen >= 24 &&
+-			    (skb->data[rtlen] & 0x0c) == 0x08 &&
+-			    !g_awdl_tx_p2p) {
++			    (((skb->data[rtlen] & 0x0c) == 0x08 &&
++			      (!g_awdl_tx_p2p || via_dev)) ||
++			     ((g_awdl_flags & AWDL_F_ACT_DATAQ) &&
++			      skb->data[rtlen] == 0xd0))) {
+ 				ret = awdl_tx_data(wdev, skb->data, rtlen,
+ 					skb->data + rtlen, skb->len - rtlen);
+ 			} else if (wdev && rtlen <= skb->len &&
+@@ -3279,13 +3311,15 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 		((uint32_t)p[3] << 24);
+ 	if (!g_awdl_mon)
+ 		schedule_work(&g_awdl_create_work);
+-	/* flags byte (optional): bit0 = keep BSS on channel */
+-	if (data_len >= 5 && (p[4] & 1) && g_awdl_freq)
++	/* flags byte (optional): see AWDL_F_* */
++	g_awdl_flags = data_len >= 5 ? p[4] : 0;
++	atomic_set(&g_awdl_tx_logs, 0);
++	if (data_len >= 5 && (p[4] & AWDL_F_KEEP) && g_awdl_freq)
+ 		mod_delayed_work(system_wq, &g_awdl_keep_work, 0);
+ 	else if (data_len >= 5)
+ 		cancel_delayed_work(&g_awdl_keep_work);
+-	DBGLOG(REQ, INFO, "awdl_ctl freq=%u p2p=%d\n", g_awdl_freq,
+-		g_awdl_tx_p2p);
++	DBGLOG(REQ, INFO, "awdl_ctl freq=%u p2p=%d flags=%#x\n", g_awdl_freq,
++		g_awdl_tx_p2p, g_awdl_flags);
+ 	return 0;
+ }
+ 
+-- 
+2.56.1
+

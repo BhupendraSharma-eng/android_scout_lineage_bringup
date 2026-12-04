@@ -1,0 +1,205 @@
+From 3e65613eb1699660926b4997446661ac53b817d2 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:32:43 +0530
+Subject: [PATCH 2/3] owly-cli: --json for receive, browse and send
+
+One JSON object per line on stdout, for a front end: found/done when
+browsing; asking/accepted/progress/result when sending; ready/request/
+accepted/declined/received/urls/failed when receiving. A receive request
+waits up to 14 s for "accept" or "decline" on stdin, and closing stdin
+stops the receiver.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/owly-cli/src/airdrop.rs | 113 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 112 insertions(+), 1 deletion(-)
+
+diff --git a/crates/owly-cli/src/airdrop.rs b/crates/owly-cli/src/airdrop.rs
+index e36ee90..a3da79d 100644
+--- a/crates/owly-cli/src/airdrop.rs
++++ b/crates/owly-cli/src/airdrop.rs
+@@ -49,6 +49,10 @@ pub struct On {
+     /// The name others see (default: the host name).
+     #[arg(long)]
+     name: Option<String>,
++    /// Print one JSON object per line on stdout, for a front end. With
++    /// `receive`, a request waits for `accept` or `decline` on stdin.
++    #[arg(long)]
++    json: bool,
+ }
+ 
+ #[derive(clap::Args)]
+@@ -110,8 +114,24 @@ pub struct SendArgs {
+     files: Vec<PathBuf>,
+ }
+ 
++/// Whether events go out as JSON lines (`--json`).
++static JSON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn json() -> bool {
++    JSON.load(std::sync::atomic::Ordering::Relaxed)
++}
++
++/// One JSON event on stdout, flushed at once so a front end sees it.
++fn emit(value: serde_json::Value) {
++    use std::io::Write;
++    let mut out = io::stdout().lock();
++    let _ = writeln!(out, "{value}");
++    let _ = out.flush();
++}
++
+ impl On {
+     fn resolve(&self) -> io::Result<(Interface, String)> {
++        JSON.store(self.json, std::sync::atomic::Ordering::Relaxed);
+         // rustls needs a crypto provider chosen; ring is owly-cli's.
+         let _ = rustls::crypto::ring::default_provider().install_default();
+         let iface = Interface::lookup(&self.iface)?;
+@@ -154,7 +174,14 @@ pub async fn browse(bus: Option<&str>, args: BrowseArgs) -> Result<ExitCode, Str
+         let seen = std::cell::RefCell::new(std::collections::HashSet::new());
+         let show = |r: &Listed| {
+             if seen.borrow_mut().insert(r.addr) {
+-                println!("{:<14} {:?} ({})", r.instance, r.name, r.addr);
++                if json() {
++                    emit(serde_json::json!({
++                        "event": "found", "id": r.instance, "name": r.name,
++                        "addr": r.addr.to_string(),
++                    }));
++                } else {
++                    println!("{:<14} {:?} ({})", r.instance, r.name, r.addr);
++                }
+             }
+         };
+         let by_peers = async {
+@@ -179,6 +206,9 @@ pub async fn browse(bus: Option<&str>, args: BrowseArgs) -> Result<ExitCode, Str
+             Err(e) => eprintln!("not browsing mDNS: {e}"),
+             Ok(()) => {}
+         }
++        if json() {
++            emit(serde_json::json!({"event": "done"}));
++        }
+         Ok(ExitCode::SUCCESS)
+     }
+     .await
+@@ -248,11 +278,25 @@ async fn send_inner(bus: Option<&str>, args: SendArgs) -> io::Result<ExitCode> {
+         }
+     };
+     eprintln!("sending to {:?} at {}", target.name, target.addr);
++    if json() {
++        emit(serde_json::json!({"event": "asking", "name": target.name}));
++    }
+     let (events, mut updates) = tokio::sync::mpsc::unbounded_channel();
+     let printer = tokio::spawn(async move {
++        let mut last = std::time::Instant::now() - Duration::from_secs(1);
+         while let Some(event) = updates.recv().await {
+             match event {
++                Event::Accepted if json() => emit(serde_json::json!({"event": "accepted"})),
+                 Event::Accepted => eprintln!("accepted"),
++                Event::Progress(p) if json() => {
++                    // At most five a second, and always the last.
++                    if last.elapsed() >= Duration::from_millis(200) || p.sent == p.total {
++                        last = std::time::Instant::now();
++                        emit(serde_json::json!({
++                            "event": "progress", "sent": p.sent, "total": p.total,
++                        }));
++                    }
++                }
+                 Event::Progress(p) => eprint!("\r{} / {} bytes", p.sent, p.total),
+             }
+         }
+@@ -262,7 +306,18 @@ async fn send_inner(bus: Option<&str>, args: SendArgs) -> io::Result<ExitCode> {
+         .send(target.addr, &payload, target.flags, Some(events))
+         .await?;
+     let _ = printer.await;
++    if json() {
++        let (result, reason) = match &outcome {
++            Outcome::Delivered => ("delivered", None),
++            Outcome::Declined => ("declined", None),
++            Outcome::Failed(r) => ("failed", Some(r.to_string())),
++        };
++        emit(serde_json::json!({"event": "result", "result": result, "reason": reason}));
++    }
+     Ok(match outcome {
++        Outcome::Delivered if json() => ExitCode::SUCCESS,
++        Outcome::Declined if json() => ExitCode::from(1),
++        Outcome::Failed(_) if json() => ExitCode::from(2),
+         Outcome::Delivered => {
+             println!("delivered");
+             ExitCode::SUCCESS
+@@ -685,11 +740,19 @@ async fn run_receiver(
+         "receiving as {name:?} ({service_id}) on [{}]:{port}, flags {flags:#x}",
+         iface.addr
+     );
++    if json() {
++        emit(serde_json::json!({"event": "ready", "name": name}));
++    }
+ 
+     let mut stdin = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+     loop {
+         let event = tokio::select! {
+             event = events.recv() => event,
++            // A front end stops us by closing our stdin.
++            line = stdin.next_line(), if json() => match line {
++                Ok(Some(_)) => continue,
++                _ => return Ok(ExitCode::SUCCESS),
++            },
+             _ = tokio::signal::ctrl_c() => return Ok(ExitCode::SUCCESS),
+         };
+         let Some(event) = event else {
+@@ -697,6 +760,54 @@ async fn run_receiver(
+         };
+         match event {
+             ReceiverEvent::Discovered { peer, .. } => eprintln!("seen by {peer}"),
++            ReceiverEvent::Request(request) if json() => {
++                let offer = match &request.ask.offer {
++                    Offer::Files(files) => serde_json::json!({
++                        "files": files.iter().map(|f| serde_json::json!({
++                            "name": f.name, "type": f.file_type.to_string(), "size": f.size,
++                        })).collect::<Vec<_>>(),
++                    }),
++                    Offer::Urls(urls) => serde_json::json!({
++                        "urls": urls.iter().map(|u| u.to_string()).collect::<Vec<_>>(),
++                    }),
++                };
++                emit(serde_json::json!({
++                    "event": "request",
++                    "from": request.ask.sender_computer_name,
++                    "model": request.ask.sender_model_name,
++                    "offer": offer,
++                }));
++                if accept {
++                    request.accept();
++                    emit(serde_json::json!({"event": "accepted"}));
++                    continue;
++                }
++                // ASK-2: the receiver declines by itself after 15 s; the
++                // front end has a little less, for its own round trip.
++                let answer = tokio::time::timeout(Duration::from_secs(14), stdin.next_line()).await;
++                match answer {
++                    Ok(Ok(Some(line))) if line.trim() == "accept" => {
++                        request.accept();
++                        emit(serde_json::json!({"event": "accepted"}));
++                    }
++                    Ok(Ok(None)) => return Ok(ExitCode::SUCCESS),
++                    _ => {
++                        request.decline();
++                        emit(serde_json::json!({"event": "declined"}));
++                    }
++                }
++            }
++            ReceiverEvent::Withdrawn { .. } if json() => emit(serde_json::json!({"event": "withdrawn"})),
++            ReceiverEvent::Urls { urls, .. } if json() => emit(serde_json::json!({
++                "event": "urls", "urls": urls.iter().map(|u| u.to_string()).collect::<Vec<_>>(),
++            })),
++            ReceiverEvent::Received { paths, .. } if json() => emit(serde_json::json!({
++                "event": "received",
++                "paths": paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
++            })),
++            ReceiverEvent::Failed { reason, .. } if json() => emit(serde_json::json!({
++                "event": "failed", "reason": reason.to_string(),
++            })),
+             ReceiverEvent::Request(request) => {
+                 // SEC-4: everything here is the sender's; {:?} escapes it.
+                 eprintln!(
+-- 
+2.56.1
+

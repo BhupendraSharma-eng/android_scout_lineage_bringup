@@ -1,0 +1,43 @@
+From efa8152b6a45a1cbc9173c7c3af739b3a0491f09 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:16:54 +0530
+Subject: [PATCH 8/8] awdl: keep AIS AWDL frames on the AP's STA_REC
+
+Taking the DA from A1 sent broadcast AWDL frames on the AIS BSS's BMC
+entry, which doesn't transmit, and connected mode stopped finding peers.
+Only a non-AIS BSS (the GO) uses A1 now.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ nic/nic_tx.c | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index 41674e3..800495a 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -3439,10 +3439,18 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ 		if (AWDL_IS_COOKIE(GLUE_GET_PKT_COOKIE(prPacket))) {
+ 			uint8_t *pucFc;
+ 
++			struct BSS_INFO *prAwdlBss = GET_BSS_INFO_BY_INDEX(
++				prAdapter, GLUE_GET_PKT_BSS_IDX(prPacket));
++
+ 			kalGetPacketBuf(prPacket, &pucFc);
+-			/* The DA is 802.11 A1, not the first 6 bytes */
+-			kalMemCopy(prMsduInfo->aucEthDestAddr, pucFc + 4,
+-				PARAM_MAC_ADDR_LEN);
++			/* On a GO the DA is 802.11 A1, not the first 6 bytes.
++			 * On the AIS BSS everything rides the AP's STA_REC,
++			 * as it always has: its BMC entry doesn't send.
++			 */
++			if (prAwdlBss &&
++			    prAwdlBss->eNetworkType != NETWORK_TYPE_AIS)
++				kalMemCopy(prMsduInfo->aucEthDestAddr,
++					pucFc + 4, PARAM_MAC_ADDR_LEN);
+ 			/* QoS data has a 2-byte QoS control field */
+ 			if ((pucFc[0] & 0x0c) == 0x08 && (pucFc[0] & 0x80))
+ 				prMsduInfo->ucMacHeaderLength =
+-- 
+2.56.1
+

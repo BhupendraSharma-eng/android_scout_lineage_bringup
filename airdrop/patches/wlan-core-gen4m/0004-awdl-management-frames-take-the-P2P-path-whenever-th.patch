@@ -1,0 +1,27 @@
+From b9f401923e2fb314bd8862cce52cefa2f9f37d72 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:44:35 +0530
+Subject: [PATCH 4/8] awdl: management frames take the P2P path whenever the
+ P2P device BSS sends
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ os/linux/gl_cfg80211.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 4554b34..bd4f922 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -3117,7 +3117,7 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 				if (g_awdl_freq)
+ 					chan = ieee80211_get_channel(
+ 						g_awdl_wiphy, g_awdl_freq);
+-				if (g_awdl_tx_p2p)
++				if (g_awdl_tx_p2p || via_dev)
+ 					ret = _mtk_p2p_cfg80211_mgmt_tx(
+ 						g_awdl_wiphy, wdev, chan,
+ 						chan != NULL, chan ? 50 : 0,
+-- 
+2.56.1
+

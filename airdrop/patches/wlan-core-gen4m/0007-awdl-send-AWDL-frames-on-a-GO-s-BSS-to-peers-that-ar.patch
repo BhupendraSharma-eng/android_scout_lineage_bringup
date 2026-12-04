@@ -1,0 +1,126 @@
+From 335f91d30592791535cb05135b7a5fd62c89c543 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:10:47 +0530
+Subject: [PATCH 7/8] awdl: send AWDL frames on a GO's BSS to peers that aren't
+ its clients
+
+kalGetEthDestAddr reads an Ethernet DA, which for an 802.11 frame is the
+frame control, duration and half of A1, so every AWDL frame on a P2P GO
+looked like unicast to an unknown station and was dropped for no STA_REC.
+AWDL frames now take their DA from A1; one with no STA_REC goes on the
+BSS's BMC entry at its own rate, and the TXD keeps a unicast one unicast.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ include/nic/nic_tx.h |  7 +++++++
+ nic/nic_tx.c         | 14 +++++++++++++-
+ nic/nic_txd_v2.c     |  4 +++-
+ nic/que_mgt.c        | 13 ++++++++++++-
+ 4 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/include/nic/nic_tx.h b/include/nic/nic_tx.h
+index 764d7cd..1e3430d 100644
+--- a/include/nic/nic_tx.h
++++ b/include/nic/nic_tx.h
+@@ -800,6 +800,13 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+ 	((((uint64_t)(c)) >> AWDL_COOKIE_SHIFT) == AWDL_COOKIE_MAGIC)
+ #define AWDL_COOKIE_RATE_VALID	BIT(17)
+ #define AWDL_COOKIE_SGI		BIT(16)
++/* An MSDU_INFO holding such a frame. A peer isn't one of a GO's clients:
++ * these go on the BSS's BMC entry, and the TXD keeps a unicast one
++ * unicast (ACKed, retried).
++ */
++#define AWDL_IS_MSDU(_m) ((_m)->fgIs802_11 && \
++	(_m)->ucPktType == ENUM_PKT_802_11_MGMT && \
++	AWDL_IS_COOKIE((_m)->u8Cookie))
+ 
+ struct MSDU_INFO {
+ 	struct QUE_ENTRY rQueEntry;
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index bae7d46..41674e3 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -3440,6 +3440,9 @@ u_int8_t nicTxFillMsduInfo(struct ADAPTER *prAdapter,
+ 			uint8_t *pucFc;
+ 
+ 			kalGetPacketBuf(prPacket, &pucFc);
++			/* The DA is 802.11 A1, not the first 6 bytes */
++			kalMemCopy(prMsduInfo->aucEthDestAddr, pucFc + 4,
++				PARAM_MAC_ADDR_LEN);
+ 			/* QoS data has a 2-byte QoS control field */
+ 			if ((pucFc[0] & 0x0c) == 0x08 && (pucFc[0] & 0x80))
+ 				prMsduInfo->ucMacHeaderLength =
+@@ -6114,6 +6117,14 @@ uint32_t nicTxDirectStartXmitMain(void *pvPacket,
+ 				QM_DBG_CNT_INC(prQM, QM_DBG_CNT_23);
+ 				break;
+ 			case STA_REC_INDEX_NOT_FOUND:
++				if (AWDL_IS_MSDU(prMsduInfo)) {
++					prMsduInfo->ucStaRecIndex =
++						STA_REC_INDEX_BMCAST;
++					ucTC = nicTxWmmTc2ResTc(prAdapter,
++						prMsduInfo->ucBssIndex,
++						NET_TC_BMC_INDEX);
++					break;
++				}
+ 				/* Drop packet if no STA_REC is found */
+ 				DBGLOG(QM, TRACE,
+ 					"Drop the Packet for no STA_REC\n");
+@@ -6151,7 +6162,8 @@ uint32_t nicTxDirectStartXmitMain(void *pvPacket,
+ 			qmSetTxPacketDescTemplate(prAdapter, prMsduInfo);
+ 
+ 			/* BMC pkt need limited rate according to coex report*/
+-			if (prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST)
++			if (prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST &&
++			    !AWDL_IS_MSDU(prMsduInfo))
+ 				nicTxSetPktLowestFixedRate(prAdapter,
+ 					prMsduInfo);
+ 
+diff --git a/nic/nic_txd_v2.c b/nic/nic_txd_v2.c
+index 69d5aa2..ecf8b27 100644
+--- a/nic/nic_txd_v2.c
++++ b/nic/nic_txd_v2.c
+@@ -368,7 +368,9 @@ void nic_txd_v2_compose(
+ 	HAL_MAC_CONNAC2X_TXD_SET_QUEUE_INDEX(prTxDesc, ucTarQueue);
+ 
+ 	/* BMC packet */
+-	if (prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST) {
++	if (prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST &&
++	    !(AWDL_IS_MSDU(prMsduInfo) &&
++	      !IS_BMCAST_MAC_ADDR(prMsduInfo->aucEthDestAddr))) {
+ 		HAL_MAC_CONNAC2X_TXD_SET_BMC(prTxDesc);
+ 
+ 		/* Must set No ACK to mask retry bit in FC */
+diff --git a/nic/que_mgt.c b/nic/que_mgt.c
+index e0ae8e2..66bb4e9 100644
+--- a/nic/que_mgt.c
++++ b/nic/que_mgt.c
+@@ -1233,6 +1233,16 @@ struct MSDU_INFO *qmEnqueueTxPackets(struct ADAPTER *prAdapter,
+ 				break;
+ 
+ 			case STA_REC_INDEX_NOT_FOUND:
++				if (AWDL_IS_MSDU(prCurrentMsduInfo)) {
++					prCurrentMsduInfo->ucStaRecIndex =
++						STA_REC_INDEX_BMCAST;
++					prTxQue = &prQM->arTxQueue[
++						TX_QUEUE_INDEX_BMCAST];
++					ucTC = nicTxWmmTc2ResTc(prAdapter,
++						prCurrentMsduInfo->ucBssIndex,
++						NET_TC_BMC_INDEX);
++					break;
++				}
+ 				/* Drop packet if no STA_REC is found */
+ 				DBGLOG(QM, INFO,
+ 					"Drop the Packet for no STA_REC\n");
+@@ -1308,7 +1318,8 @@ struct MSDU_INFO *qmEnqueueTxPackets(struct ADAPTER *prAdapter,
+ 		qmSetTxPacketDescTemplate(prAdapter, prCurrentMsduInfo);
+ 
+ 		/* BMC pkt need limited rate according to coex report*/
+-		if (prCurrentMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST)
++		if (prCurrentMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST &&
++		    !AWDL_IS_MSDU(prCurrentMsduInfo))
+ 			nicTxSetPktLowestFixedRate(prAdapter,
+ 							prCurrentMsduInfo);
+ 
+-- 
+2.56.1
+

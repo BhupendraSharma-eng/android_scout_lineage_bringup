@@ -1,0 +1,11 @@
+# Owly on scout (MediaTek gen4m with the AWDL driver patch).
+station = "wlan0"
+allow_untested = true
+# The scout driver ACKs AWDL on the P2P device's address, which owly_up.sh
+# sets to this; the station's own MAC can't carry AWDL.
+awdl_mac = "2a:11:22:33:44:55"
+# Unicast data rate (needs wlan_awdl7.ko or later, which honours radiotap);
+# Owly falls back to 12 Mbit/s for a peer that can't take it.
+tx_rate = "mcs7-sgi"
+# Wi-Fi not connected: AWDL alone on channel 149 (5745 MHz)
+standalone_freq = 5745

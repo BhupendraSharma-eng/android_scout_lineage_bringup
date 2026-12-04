@@ -1,0 +1,99 @@
+From 968a2fb02988262886c2710e8e6fed62af8de4dd Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:04:44 +0530
+Subject: [PATCH 6/8] awdl: bit1 sends on the awdl_ctl interface's own BSS, for
+ a GO on p2p0
+
+The P2P device BSS (index 4) has no hardware BSS, so kalHardStartXmit
+refuses it. A P2P GO started on p2p0 activates its role BSS on the AWDL
+address, which the data queue takes with the station disconnected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ os/linux/gl_cfg80211.c | 41 ++++++++++++++++++++++++-----------------
+ 1 file changed, 24 insertions(+), 17 deletions(-)
+
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index e743f1d..c894f44 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2979,10 +2979,10 @@ static uint32_t g_awdl_freq;
+ static struct wireless_dev *g_awdl_tx_wdev;
+ static bool g_awdl_tx_p2p;
+ /* awdl_ctl flags byte: bit0 keeps the P2P device BSS on the channel;
+- * bit1 sends data frames on the data queue of the P2P device BSS (the
+- * one the remain-on-channel holds, with the AWDL address) instead of the
+- * caller's; bit2 sends action frames that way too. bit1/bit2 are for
+- * running with the station disconnected, when the AIS BSS has no channel.
++ * bit1 sends data frames on the data queue of the awdl_ctl interface's
++ * own BSS even when it is a P2P one (a GO on p2p0, on the AWDL address);
++ * bit2 sends action frames that way too. bit1/bit2 are for running with
++ * the station disconnected, when the AIS BSS drops everything.
+  */
+ #define AWDL_F_KEEP	BIT(0)
+ #define AWDL_F_TX_DEV	BIT(1)
+@@ -3071,17 +3071,14 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 	WIPHY_PRIV(g_awdl_wiphy, prGl);
+ 	if (!prGl || !prGl->prAdapter)
+ 		return -ENODEV;
+-	/* The P2P device BSS, not the one p2p0's netdev maps to (the P2P
+-	 * role BSS, inactive without a group): it is the BSS the
+-	 * remain-on-channel keeps active, on the AWDL address. The queue
+-	 * drops frames for an inactive BSS, which is what the AIS BSS is
+-	 * with the station disconnected.
++	/* The interface's own BSS. With the station disconnected the AIS BSS
++	 * drops everything, and the P2P device BSS (index 4) has no hardware
++	 * BSS for the data queue; a P2P GO on p2p0 (its role BSS, on the
++	 * AWDL address) is active and has one.
+ 	 */
+-	idx = (g_awdl_flags & AWDL_F_TX_DEV) ?
+-		prGl->prAdapter->ucP2PDevBssIdx : wlanGetBssIdx(wdev->netdev);
+-	if (!IS_BSS_INDEX_VALID(idx))
+-		return -EINVAL;
+-	b = GET_BSS_INFO_BY_INDEX(prGl->prAdapter, idx);
++	idx = wlanGetBssIdx(wdev->netdev);
++	b = IS_BSS_INDEX_VALID(idx) ?
++		GET_BSS_INFO_BY_INDEX(prGl->prAdapter, idx) : NULL;
+ 	if (atomic_inc_return(&g_awdl_tx_logs) <= 4)
+ 		pr_info("awdl tx %s bss=%u active=%d conn=%d ch=%u band=%u fc=%02x len=%zu\n",
+ 			wdev->netdev->name, idx,
+@@ -3089,6 +3086,8 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 			b ? b->eConnectionState : -1,
+ 			b ? b->ucPrimaryChannel : 0,
+ 			b ? b->eBand : 0, frame[0], len);
++	if (!b)
++		return -EINVAL;
+ 	skb = kalPacketAlloc(prGl, len, TRUE, &buf);
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -3098,8 +3097,16 @@ static int awdl_tx_data(struct wireless_dev *wdev, const uint8_t *rt,
+ 	GLUE_SET_PKT_FLAG(skb, ENUM_PKT_802_11_MGMT);
+ 	GLUE_SET_PKT_COOKIE(skb, (AWDL_COOKIE_MAGIC << AWDL_COOKIE_SHIFT) |
+ 		awdl_radiotap_rate(rt, rtlen));
+-	return kalHardStartXmit(skb, wdev->netdev, prGl, idx) ==
+-		WLAN_STATUS_SUCCESS ? 0 : -EINVAL;
++	{
++		uint32_t st = kalHardStartXmit(skb, wdev->netdev, prGl, idx);
++
++		if (st != WLAN_STATUS_SUCCESS) {
++			if (atomic_inc_return(&g_awdl_tx_logs) <= 8)
++				pr_info("awdl tx bss=%u refused %#x\n", idx, st);
++			return -EINVAL;
++		}
++	}
++	return 0;
+ }
+ 
+ static void awdl_tx_work_fn(struct work_struct *w)
+@@ -3108,7 +3115,7 @@ static void awdl_tx_work_fn(struct work_struct *w)
+ 
+ 	while ((skb = skb_dequeue(&g_awdl_txq)) != NULL) {
+ 		bool via_dev = g_awdl_flags & AWDL_F_TX_DEV;
+-		struct wireless_dev *wdev = (g_awdl_tx_p2p || via_dev) ?
++		struct wireless_dev *wdev = (g_awdl_tx_p2p && !via_dev) ?
+ 			awdl_p2p_wdev() : g_awdl_tx_wdev;
+ 		struct ieee80211_channel *chan = NULL;
+ 		uint16_t rtlen;
+-- 
+2.56.1
+

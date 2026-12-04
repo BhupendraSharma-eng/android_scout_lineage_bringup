@@ -1,0 +1,287 @@
+From 9c01503d32c259d0f443a931d03e6ab93c9cf2f3 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 21:33:40 +0530
+Subject: [PATCH 1/3] owly-radio: run on Android (scout, MediaTek gen4m)
+
+- Paths under /data/adb/owly; Android has no /run or /etc/owly.
+- Use the driver's own monitor, awdlmon0, instead of adding one.
+- awdl_mac in radio.toml: the AWDL address when the station's MAC
+  can't carry AWDL.
+- Read the station's channel from the associated BSS when the driver
+  doesn't report it in GET_INTERFACE.
+- Find the default route in any table (Android policy routing).
+- PACKET_IGNORE_OUTGOING isn't in the libc crate for Android.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/owly-radio/src/config.rs          | 12 ++++++++++++
+ crates/owly-radio/src/injection/mod.rs   |  8 ++++++++
+ crates/owly-radio/src/injection/setup.rs | 18 +++++++++++++++++-
+ crates/owly-radio/src/native.rs          |  5 ++++-
+ crates/owly-radio/src/nl80211.rs         | 19 +++++++++++++++++++
+ crates/owly-radio/src/probe.rs           |  5 ++++-
+ crates/owly-radio/src/quirks.rs          |  3 +++
+ crates/owly-radio/src/rundir.rs          |  4 ++++
+ crates/owly-radio/src/sys.rs             |  8 ++++++--
+ crates/owly-radio/tests/hwsim.rs         |  1 +
+ crates/owly-radio/tests/injection.rs     |  1 +
+ 11 files changed, 79 insertions(+), 5 deletions(-)
+
+diff --git a/crates/owly-radio/src/config.rs b/crates/owly-radio/src/config.rs
+index d57acd0..12e6e2f 100644
+--- a/crates/owly-radio/src/config.rs
++++ b/crates/owly-radio/src/config.rs
+@@ -28,7 +28,10 @@ use crate::injection::Settings;
+ use crate::quirks::{self, Quirks};
+ use crate::rundir::RunDir;
+ 
++#[cfg(not(target_os = "android"))]
+ pub const CONFIG: &str = "/etc/owly/radio.toml";
++#[cfg(target_os = "android")]
++pub const CONFIG: &str = "/data/adb/owly/radio.toml";
+ 
+ #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+ #[serde(deny_unknown_fields)]
+@@ -44,6 +47,7 @@ pub struct Config {
+     pub hostapd: Option<PathBuf>,
+     #[serde(default)]
+     pub tx_amsdu: bool,
++    pub awdl_mac: Option<String>,
+ }
+ 
+ impl Config {
+@@ -86,7 +90,15 @@ impl Config {
+                 "{CONFIG}: channel {c} isn't one of AirDrop's (6, 44, 149)"
+             ));
+         }
++        let awdl_mac = match &self.awdl_mac {
++            Some(m) => Some(
++                m.parse::<crate::radio::MacAddr>()
++                    .map_err(|_| format!("{CONFIG}: awdl_mac is a MAC address, not {m:?}"))?,
++            ),
++            None => None,
++        };
+         Ok(Settings {
++            awdl_mac,
+             station: self.station,
+             allow_untested: self.allow_untested,
+             reconnect_after: self.reconnect_after,
+diff --git a/crates/owly-radio/src/injection/mod.rs b/crates/owly-radio/src/injection/mod.rs
+index 831e3bc..ccda7af 100644
+--- a/crates/owly-radio/src/injection/mod.rs
++++ b/crates/owly-radio/src/injection/mod.rs
+@@ -47,7 +47,12 @@ use tokio::task::JoinHandle;
+ /// The interface AWDL's data path runs on.
+ pub const AWDL_IFACE: &str = "awdl0";
+ /// The monitor interface the backend adds.
++#[cfg(not(target_os = "android"))]
+ pub const MONITOR: &str = "owlymon0";
++/// On Android (MediaTek gen4m with the scout AWDL patch) the driver makes
++/// the monitor itself, `awdlmon0`, and the backend only brings it up.
++#[cfg(target_os = "android")]
++pub const MONITOR: &str = "awdlmon0";
+ /// Exclusive mode's ad-hoc cell.
+ pub const IBSS: &str = "owlyibss0";
+ /// Exclusive mode's hidden AP, on cards with no ad-hoc mode.
+@@ -96,6 +101,9 @@ pub struct Settings {
+     pub tx_rate: Option<owly_awdl::TxRate>,
+     /// Unicast as A-MSDUs, where the peer takes them.
+     pub tx_amsdu: bool,
++    /// Shared mode: the AWDL address, where the station's MAC can't carry
++    /// AWDL (the scout driver ACKs AWDL on its P2P device's address).
++    pub awdl_mac: Option<crate::radio::MacAddr>,
+     pub hostapd: PathBuf,
+     pub quirks: Quirks,
+     pub run_dir: RunDir,
+diff --git a/crates/owly-radio/src/injection/setup.rs b/crates/owly-radio/src/injection/setup.rs
+index 5860d2f..95adde4 100644
+--- a/crates/owly-radio/src/injection/setup.rs
++++ b/crates/owly-radio/src/injection/setup.rs
+@@ -107,7 +107,10 @@ impl Setup<'_> {
+         })?;
+         let channel =
+             social_channel(freq).ok_or_else(|| Error::not_now(probe::wrong_channel(freq)))?;
+-        let sta_mac = self.station_mac()?;
++        let sta_mac = match self.settings.awdl_mac {
++            Some(mac) => mac,
++            None => self.station_mac()?,
++        };
+ 
+         if self
+             .settings
+@@ -340,6 +343,19 @@ impl Setup<'_> {
+     }
+ 
+     /// Adds the monitor interface AWDL injects through.
++    #[cfg(target_os = "android")]
++    fn monitor(&mut self, _kind: Kind, _mac: MacAddr) -> Result<(), Error> {
++        if !self.ops.exists(MONITOR) {
++            return Err(Error::no_radio(format!(
++                "{MONITOR} isn't there: load the AWDL driver and run awdl_ctl first."
++            )));
++        }
++        self.ops
++            .set_up(MONITOR, true)
++            .map_err(|e| Error::no_radio(format!("Couldn't bring up {MONITOR}: {e}")))
++    }
++
++    #[cfg(not(target_os = "android"))]
+     fn monitor(&mut self, kind: Kind, mac: MacAddr) -> Result<(), Error> {
+         let ops = self.ops;
+         if ops.exists(MONITOR) {
+diff --git a/crates/owly-radio/src/native.rs b/crates/owly-radio/src/native.rs
+index 02dac1c..30c4b5b 100644
+--- a/crates/owly-radio/src/native.rs
++++ b/crates/owly-radio/src/native.rs
+@@ -9,6 +9,9 @@
+ //! turns valid gets a permanent neighbour entry (NET-2). The monitor asks
+ //! for MTU 8192 so A-MSDUs fit.
+ 
++// Not in the libc crate for Android; the Linux value (linux/if_packet.h).
++const PACKET_IGNORE_OUTGOING: nix::libc::c_int = 23;
++
+ use std::ffi::CString;
+ use std::io;
+ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+@@ -254,7 +257,7 @@ pub fn packet_socket(index: u32, outgoing: bool) -> io::Result<OwnedFd> {
+     let ignore: i32 = (!outgoing).into();
+     let size: i32 = 4 << 20;
+     for (level, name, value) in [
+-        (libc::SOL_PACKET, libc::PACKET_IGNORE_OUTGOING, &ignore),
++        (libc::SOL_PACKET, PACKET_IGNORE_OUTGOING, &ignore),
+         (libc::SOL_SOCKET, libc::SO_RCVBUF, &size),
+         (libc::SOL_SOCKET, libc::SO_SNDBUF, &size),
+     ] {
+diff --git a/crates/owly-radio/src/nl80211.rs b/crates/owly-radio/src/nl80211.rs
+index 5d957a9..dd244ea 100644
+--- a/crates/owly-radio/src/nl80211.rs
++++ b/crates/owly-radio/src/nl80211.rs
+@@ -23,6 +23,10 @@ const CMD_GET_REG: u8 = 31;
+ const CMD_JOIN_IBSS: u8 = 43;
+ const CMD_LEAVE_IBSS: u8 = 44;
+ const CMD_DISCONNECT: u8 = 48;
++const CMD_GET_SCAN: u8 = 32;
++const ATTR_BSS: u16 = 47;
++const BSS_FREQUENCY: u16 = 2;
++const BSS_STATUS: u16 = 9;
+ 
+ const ATTR_WIPHY: u16 = 1;
+ const ATTR_WIPHY_NAME: u16 = 2;
+@@ -417,6 +421,21 @@ impl Nl80211 {
+             .ok_or_else(|| io::Error::other(format!("no interface {ifindex}")))
+     }
+ 
++    /// The frequency of the BSS a station is associated with, from the
++    /// scan results, for drivers that don't report the station's channel
++    /// in `NL80211_CMD_GET_INTERFACE` (MediaTek gen4m).
++    pub fn associated_freq(&mut self, ifindex: u32) -> io::Result<Option<u32>> {
++        let mut a = Attrs::new();
++        a.u32(ATTR_IFINDEX, ifindex);
++        let msgs = self.genl.request(CMD_GET_SCAN, NLM_F_DUMP, &a)?;
++        Ok(msgs.iter().find_map(|m| {
++            let bss = attr(m, ATTR_BSS)?;
++            // Associated (1) or IBSS-joined (2); authenticated (0) isn't.
++            let status = attr(bss, BSS_STATUS).and_then(as_u32)?;
++            (status != 0).then(|| attr(bss, BSS_FREQUENCY).and_then(as_u32))?
++        }))
++    }
++
+     /// Adds an interface on a wiphy; returns its index.
+     pub fn new_interface(&mut self, wiphy: u32, name: &str, kind: Kind) -> io::Result<u32> {
+         let mut a = Attrs::new();
+diff --git a/crates/owly-radio/src/probe.rs b/crates/owly-radio/src/probe.rs
+index 08f5b27..00687c1 100644
+--- a/crates/owly-radio/src/probe.rs
++++ b/crates/owly-radio/src/probe.rs
+@@ -226,7 +226,10 @@ pub fn card(ops: &dyn Ops, station: &Station) -> Option<Card> {
+         ibss: w.supports(IfType::Adhoc),
+         ap: w.supports(IfType::Ap),
+         active_monitor: w.active_monitor,
+-        monitor_beside_station: w.allows(&[IfType::Station, IfType::Monitor]),
++        // On Android the scout driver provides its own monitor, awdlmon0,
++        // outside cfg80211's interface combinations.
++        monitor_beside_station: cfg!(target_os = "android")
++            || w.allows(&[IfType::Station, IfType::Monitor]),
+         ibss_beside_station: w.allows(&[IfType::Station, IfType::Adhoc, IfType::Monitor]),
+         go_beside_station: w.allows_on(&[IfType::Station, IfType::P2pGo, IfType::Monitor], 2),
+         self_managed_reg: w.self_managed_reg,
+diff --git a/crates/owly-radio/src/quirks.rs b/crates/owly-radio/src/quirks.rs
+index c0e70ff..09dd9d5 100644
+--- a/crates/owly-radio/src/quirks.rs
++++ b/crates/owly-radio/src/quirks.rs
+@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
+ pub const PACKAGED: &str = include_str!("../drivers.toml");
+ 
+ /// Where a machine's own entries go.
++#[cfg(not(target_os = "android"))]
+ pub const OVERRIDES: &str = "/etc/owly/drivers.toml";
++#[cfg(target_os = "android")]
++pub const OVERRIDES: &str = "/data/adb/owly/drivers.toml";
+ 
+ /// The entry for drivers the table doesn't list.
+ const FALLBACK: &str = "*";
+diff --git a/crates/owly-radio/src/rundir.rs b/crates/owly-radio/src/rundir.rs
+index 71c79a0..7f80a00 100644
+--- a/crates/owly-radio/src/rundir.rs
++++ b/crates/owly-radio/src/rundir.rs
+@@ -22,7 +22,11 @@ use serde::Serialize;
+ use serde::de::DeserializeOwned;
+ 
+ /// The runtime directory of the system's radio session.
++#[cfg(not(target_os = "android"))]
+ pub const RUN_DIR: &str = "/run/owly";
++/// Android has no /run.
++#[cfg(target_os = "android")]
++pub const RUN_DIR: &str = "/data/adb/owly/run";
+ 
+ #[derive(Debug, Clone)]
+ pub struct RunDir {
+diff --git a/crates/owly-radio/src/sys.rs b/crates/owly-radio/src/sys.rs
+index 38e1860..3c07faa 100644
+--- a/crates/owly-radio/src/sys.rs
++++ b/crates/owly-radio/src/sys.rs
+@@ -208,11 +208,15 @@ impl Ops for System {
+     }
+ 
+     fn link_freq(&self, iface: &str) -> Option<u32> {
+-        self.interface(iface)?.freq
++        let i = self.interface(iface)?;
++        if i.freq.is_some() || i.iftype != crate::nl80211::IfType::Station {
++            return i.freq;
++        }
++        Nl80211::open().ok()?.associated_freq(i.index).ok()?
+     }
+ 
+     fn gateway_reachable(&self, iface: &str) -> bool {
+-        let Some(routes) = self.output("ip", &["-4", "route", "show", "default", "dev", iface])
++        let Some(routes) = self.output("ip", &["-4", "route", "show", "table", "all", "default", "dev", iface])
+         else {
+             return false;
+         };
+diff --git a/crates/owly-radio/tests/hwsim.rs b/crates/owly-radio/tests/hwsim.rs
+index 73ffafd..b3a1dec 100644
+--- a/crates/owly-radio/tests/hwsim.rs
++++ b/crates/owly-radio/tests/hwsim.rs
+@@ -210,6 +210,7 @@ fn settings(station: &str, mode: &str, run: &Path) -> Settings {
+         aggregation: None,
+         tx_rate: None,
+         tx_amsdu: false,
++        awdl_mac: None,
+         hostapd: PathBuf::from("/usr/bin/hostapd"),
+         quirks,
+         run_dir: RunDir::new(run),
+diff --git a/crates/owly-radio/tests/injection.rs b/crates/owly-radio/tests/injection.rs
+index f70a257..df733de 100644
+--- a/crates/owly-radio/tests/injection.rs
++++ b/crates/owly-radio/tests/injection.rs
+@@ -449,6 +449,7 @@ impl Fx {
+             aggregation: None,
+             tx_rate: None,
+             tx_amsdu: false,
++            awdl_mac: None,
+             hostapd: self.dir.path().join("hostapd"),
+             quirks: Quirks::load(Path::new("/nonexistent")).unwrap(),
+             run_dir: self.run(),
+-- 
+2.56.1
+

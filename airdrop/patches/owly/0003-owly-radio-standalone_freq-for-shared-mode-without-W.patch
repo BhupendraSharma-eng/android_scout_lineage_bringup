@@ -1,0 +1,115 @@
+From 7047b3f02ae7b59572b299e50217964c9e427e20 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:32:43 +0530
+Subject: [PATCH 3/3] owly-radio: standalone_freq for shared mode without Wi-Fi
+
+With the station not connected, shared mode runs AWDL alone on this
+frequency instead of refusing. On scout this needs the P2P GO set up by
+owly_up.sh, and doesn't reach peers yet.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/owly-radio/src/config.rs          | 4 ++++
+ crates/owly-radio/src/injection/mod.rs   | 3 +++
+ crates/owly-radio/src/injection/setup.rs | 9 ++++++++-
+ crates/owly-radio/src/probe.rs           | 2 +-
+ crates/owly-radio/tests/hwsim.rs         | 1 +
+ crates/owly-radio/tests/injection.rs     | 1 +
+ 6 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/crates/owly-radio/src/config.rs b/crates/owly-radio/src/config.rs
+index 12e6e2f..6b73b00 100644
+--- a/crates/owly-radio/src/config.rs
++++ b/crates/owly-radio/src/config.rs
+@@ -48,6 +48,9 @@ pub struct Config {
+     #[serde(default)]
+     pub tx_amsdu: bool,
+     pub awdl_mac: Option<String>,
++    /// Shared mode with Wi-Fi not connected: run AWDL alone on this
++    /// frequency (5745 for channel 149, where Apple devices spend most slots).
++    pub standalone_freq: Option<u32>,
+ }
+ 
+ impl Config {
+@@ -99,6 +102,7 @@ impl Config {
+         };
+         Ok(Settings {
+             awdl_mac,
++            standalone_freq: self.standalone_freq,
+             station: self.station,
+             allow_untested: self.allow_untested,
+             reconnect_after: self.reconnect_after,
+diff --git a/crates/owly-radio/src/injection/mod.rs b/crates/owly-radio/src/injection/mod.rs
+index ccda7af..d27f02a 100644
+--- a/crates/owly-radio/src/injection/mod.rs
++++ b/crates/owly-radio/src/injection/mod.rs
+@@ -104,6 +104,9 @@ pub struct Settings {
+     /// Shared mode: the AWDL address, where the station's MAC can't carry
+     /// AWDL (the scout driver ACKs AWDL on its P2P device's address).
+     pub awdl_mac: Option<crate::radio::MacAddr>,
++    /// Shared mode: the frequency to run on alone when the station isn't
++    /// connected, instead of refusing.
++    pub standalone_freq: Option<u32>,
+     pub hostapd: PathBuf,
+     pub quirks: Quirks,
+     pub run_dir: RunDir,
+diff --git a/crates/owly-radio/src/injection/setup.rs b/crates/owly-radio/src/injection/setup.rs
+index 95adde4..6e1039d 100644
+--- a/crates/owly-radio/src/injection/setup.rs
++++ b/crates/owly-radio/src/injection/setup.rs
+@@ -100,7 +100,14 @@ impl Setup<'_> {
+     /// station ACKs the phone's unicast.
+     fn shared(&mut self) -> Result<Prepared, Error> {
+         let name = self.station.name.clone();
+-        let freq = self.connected_freq().ok_or_else(|| {
++        let standalone = self
++            .settings
++            .standalone_freq
++            .filter(|_| self.ops.link_freq(&name).is_none());
++        if let Some(f) = standalone {
++            tracing::info!(station = %name, freq = f, "Wi-Fi isn't connected: AWDL alone");
++        }
++        let freq = standalone.or_else(|| self.connected_freq()).ok_or_else(|| {
+             Error::not_now(
+                 "Wi-Fi isn't connected (or isn't passing traffic), and AirDrop shares its channel. Connect to Wi-Fi and try again.",
+             )
+diff --git a/crates/owly-radio/src/probe.rs b/crates/owly-radio/src/probe.rs
+index 00687c1..2526914 100644
+--- a/crates/owly-radio/src/probe.rs
++++ b/crates/owly-radio/src/probe.rs
+@@ -287,7 +287,7 @@ pub fn capabilities(ops: &dyn Ops, settings: &Settings) -> Capabilities {
+         return caps;
+     }
+     match station.quirk.mode {
+-        Mode::Shared => match ops.link_freq(&station.name) {
++        Mode::Shared => match ops.link_freq(&station.name).or(settings.standalone_freq) {
+             None => caps.missing.push(missing(
+                 "radio",
+                 "Wi-Fi isn't connected, and AirDrop shares its channel. Connect to Wi-Fi first.",
+diff --git a/crates/owly-radio/tests/hwsim.rs b/crates/owly-radio/tests/hwsim.rs
+index b3a1dec..865151f 100644
+--- a/crates/owly-radio/tests/hwsim.rs
++++ b/crates/owly-radio/tests/hwsim.rs
+@@ -211,6 +211,7 @@ fn settings(station: &str, mode: &str, run: &Path) -> Settings {
+         tx_rate: None,
+         tx_amsdu: false,
+         awdl_mac: None,
++        standalone_freq: None,
+         hostapd: PathBuf::from("/usr/bin/hostapd"),
+         quirks,
+         run_dir: RunDir::new(run),
+diff --git a/crates/owly-radio/tests/injection.rs b/crates/owly-radio/tests/injection.rs
+index df733de..910d2b6 100644
+--- a/crates/owly-radio/tests/injection.rs
++++ b/crates/owly-radio/tests/injection.rs
+@@ -450,6 +450,7 @@ impl Fx {
+             tx_rate: None,
+             tx_amsdu: false,
+             awdl_mac: None,
++        standalone_freq: None,
+             hostapd: self.dir.path().join("hostapd"),
+             quirks: Quirks::load(Path::new("/nonexistent")).unwrap(),
+             run_dir: self.run(),
+-- 
+2.56.1
+

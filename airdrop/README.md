@@ -5,17 +5,22 @@ goal is AirDrop with Macs and iPhones, using [owl](https://github.com/seemoo-lab
 [opendrop](https://github.com/seemoo-lab/opendrop) for AirDrop. The idea came from
 [qualcomm-airdrop](https://github.com/Th0rgal/qualcomm-airdrop), but the MTK chip needs a different approach.
 
-**Status:**
+**Status (2026-12-04):** AirDrop works in both directions with a Mac, through a port of
+[Owly](https://github.com/t4t5/owly) (Rust) to Android. Owly replaces owl and opendrop.
 
-- **Working: Mac → phone AirDrop.** The phone shows up in Finder's AirDrop window (Everyone mode),
-  and photos and PDFs arrive intact in `/sdcard/Download/AirDrop`. The phone joins the Mac's
-  AWDL cluster while wlan0 stays connected to the AP.
-- **Not yet:**
-  - Phone → Mac. Apple receivers only start their AirDrop server after a BLE AirDrop
-    advertisement, which isn't sent yet.
-  - Receiving the peer's multicast. The MTK MAC drops group-addressed data frames for a BSSID it
-    isn't joined to, so the phone never hears the Mac's mDNS queries. opendrop re-announces
-    every few seconds instead.
+| | Result |
+|---|---|
+| Phone → Mac | Works. 20 MB at about 1.8 MB/s (`tx_rate = "mcs7-sgi"`, driver patches 0001–0002); it was 0.115 MB/s before the data-queue patch. md5 verified. |
+| Mac → phone | Discovery, the accept prompt and transfers work at about 1.3 MB/s. A 372 MB transfer stalled once (not yet investigated). |
+| Phone without Wi-Fi | **Not working yet.** See "Running without Wi-Fi" below. |
+
+Speed is limited by channel overlap. During a transfer the Mac spends only about 8 of its 16 AWDL slots on
+the AP's channel (44); the rest are on 149, its AirDrop home channel. A router on 149 should roughly double
+the speed (untested). A-MSDU (`tx_amsdu`) made it slower.
+
+Phone → Mac needs the BLE AirDrop advert (Agent A's `local.ble.airdrop` app for now). Without it the Mac
+answers port 8770 with a TCP reset. Every driver swap toggles Bluetooth, which stops the advert, so
+force-stop and restart the app after a swap.
 
 The approach changes the Wi-Fi driver module only. It needs root (KernelSU) and a one-off `insmod` of
 the rebuilt driver. Nothing is flashed.
@@ -40,9 +45,11 @@ with TA set to the AWDL MAC.
 
 - `patches/wlan-core-gen4m/`: driver patch, for Motorola tag `MMI-A171VCH.41-15` of
   `vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m`.
-- `patches/owl/`: the Android port of owl, channel 36 support, and a configurable peer timeout
+- `patches/owly/`: the Android port of Owly (on top of 0.5.0, 9d4b0fe), `--json` output for a front end,
+  and `standalone_freq` (experimental).
+- `patches/owl/` (previous approach): the Android port of owl, channel 36 support, and a configurable peer timeout
   (`OWL_PEER_TIMEOUT_MS`).
-- `patches/opendrop/`: receiving from current macOS. It handles chunked request bodies, the
+- `patches/opendrop/` (previous approach): receiving from current macOS. It handles chunked request bodies, the
   `application/x-dvzip` upload format (below), a unique mDNS host name on Android, and periodic
   re-announcement (`OPENDROP_REANNOUNCE`).
 - `build/`:
@@ -53,7 +60,11 @@ with TA set to the AWDL MAC.
 - `tools/`:
   - `build_tools.sh`: static NDK builds of `iw`, `awdl_probe` and `owl`, with libnl, libpcap and libev.
   - `awdl_probe.c`: nl80211 and vendor-command probe tool (`tx`, `rawtx`, `rx`, `roc`, `ctl`, `monrx`, `montx`).
-- `phone/`:
+- `phone/owly/`: what runs on the phone with Owly. `owly_ctl.sh` (start, stop, status, receive, browse, send,
+  sendurl, cancel; the app's interface), `owly_up.sh` (brings AWDL and owlyd up), `owly_recv.sh`,
+  `radio.toml`, `drivers.toml`, `bus.conf` (a private D-Bus system bus, using Termux's `dbus-daemon`).
+- `app/`: the Scout Drop app (unfinished, see `app/README.md`).
+- `phone/` (previous approach):
   - `swap.sh`: reloads the Wi-Fi driver in place.
   - `awdl_up.sh`: brings up AWDL and starts owl.
   - `airdrop_recv.sh`: starts the opendrop receiver. It uses Termux's Python through
@@ -107,3 +118,26 @@ receiver therefore stops at the cpio `TRAILER!!!` entry. The archive also carrie
 
 - The A3/BSSID filter on RX data is the fixed AWDL BSSID `00:25:00:ff:94:73`.
 - Android policy routing has no route for `awdl0`. `awdl_up.sh` adds table 97 and rules for it.
+
+## Running with Owly
+
+1. Build the driver with patches 0001–0008 (`build/build_wlan.sh`) and swap it in as above. Patches 0003–0008
+   only change behaviour when `awdl_ctl` is given flags 2 or 4, so connected mode is the same as with 0002.
+2. Cross-build Owly with the NDK (`cargo build --release --target aarch64-linux-android -p owly-cli -p owlyd`)
+   and push `owly`, `owlyd`, `awdl_probe`, `iw` and `phone/owly/*.sh` to `/data/local/tmp`; put `radio.toml`,
+   `drivers.toml` and `bus.conf` in `/data/adb/owly`.
+3. With Wi-Fi connected (ideally on the Mac's channel), run `sh owly_ctl.sh start`, then
+   `sh owly_ctl.sh browse` / `send <mac-or-name> <file>` / `receive <name>`. Each prints JSON lines.
+
+## Running without Wi-Fi (experimental, not working)
+
+- With the station disconnected, the driver drops everything sent on the AIS BSS ("ais status is not
+  connected"). The P2P device BSS (index 4) has no hardware BSS, so the data queue refuses it.
+- `owly_up.sh` therefore starts a P2P GO on `p2p0`, on the AWDL address (`iw dev p2p0 set type __p2pgo`,
+  `iw dev p2p0 ap start`). That gives an active BSS 1 on the chosen channel, and patches 0006–0007 send AWDL
+  frames on it. `kalGetEthDestAddr` used to read an Ethernet DA from these 802.11 frames, so they were dropped
+  for having no STA_REC.
+- Frames now leave the driver, but a capture on the Mac's `awdl0` shows none arriving. The suspicion is that the
+  GO's BMC queue holds them until after a DTIM beacon. Next: send them on a normal AC queue.
+- An Apple device on Wi-Fi puts its extra AWDL slots on its own infra channel, not on 149. A standalone phone
+  should follow the peer's busiest channel.

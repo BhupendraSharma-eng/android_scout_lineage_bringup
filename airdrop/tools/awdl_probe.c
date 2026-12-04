@@ -222,14 +222,17 @@ static int do_ctl(int argc, char **argv) {
 	if (argc < 4) return 2;
 	int ifidx = if_nametoindex(argv[2]);
 	unsigned freq = atoi(argv[3]);
-	unsigned char vb[4] = {freq & 0xff, (freq >> 8) & 0xff, 0, 0};
+	/* optional flags byte: bit0 keeps the P2P device BSS on freq */
+	unsigned char vb[5] = {freq & 0xff, (freq >> 8) & 0xff, 0, 0,
+			       argc > 4 ? atoi(argv[4]) : 0};
+	int vlen = argc > 4 ? 5 : 4;
 	struct nl_sock *s = open_sock();
 	struct nl_msg *m = nlmsg_alloc();
 	genlmsg_put(m, 0, 0, fam, 0, 0, NL80211_CMD_VENDOR, 0);
 	nla_put_u32(m, NL80211_ATTR_IFINDEX, ifidx);
 	nla_put_u32(m, NL80211_ATTR_VENDOR_ID, 0x000ce7);
 	nla_put_u32(m, NL80211_ATTR_VENDOR_SUBCMD, 0xA0D2);
-	nla_put(m, NL80211_ATTR_VENDOR_DATA, 4, vb);
+	nla_put(m, NL80211_ATTR_VENDOR_DATA, vlen, vb);
 	int err = run(s, m);
 	printf("awdl_ctl err=%d (%s)\n", err, err ? strerror(-err) : "ok");
 	return err ? 1 : 0;

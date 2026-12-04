@@ -1,0 +1,5 @@
+# MediaTek gen4m (wlan_drv_gen4m), named "wlan" in sysfs.
+[drivers.wlan]
+status = "untested"
+mode = "shared"
+notes = "Moto Edge 60 Fusion (MT6878), with the scout AWDL patch: awdlmon0 injects and captures; a remain-on-channel keeper holds the P2P device BSS (own MAC = AWDL address) on the AP channel."
