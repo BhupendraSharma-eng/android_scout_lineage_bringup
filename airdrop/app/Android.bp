@@ -3,6 +3,7 @@ android_app {
     srcs: ["src/**/*.java"],
     manifest: "AndroidManifest.xml",
     certificate: "platform",
+    platform_apis: true,
     privileged: true,
     target_sdk_version: "37",
     system_ext_specific: true,
