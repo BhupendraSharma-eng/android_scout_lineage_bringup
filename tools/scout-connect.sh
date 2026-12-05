@@ -49,13 +49,13 @@ fi
 
 # --- Discover instance public IP ---
 PUBLIC_IP="${SCOUT_PUBLIC_IP:-}"
-if [[ -z "${PUBLIC_IP}" && -f "${WORKSPACE}/.scout-host" ]]; then
-    PUBLIC_IP="$(cat "${WORKSPACE}/.scout-host")"
-fi
 if [[ -z "${PUBLIC_IP}" ]] && aws sts get-caller-identity >/dev/null 2>&1; then
     PUBLIC_IP="$(aws ec2 describe-instances \
         --filters "Name=instance-state-name,Values=running" "Name=key-name,Values=${KEY_NAME}" \
         --query 'Reservations[0].Instances[0].PublicIpAddress' --output text --region "${REGION}" 2>/dev/null || true)"
+fi
+if [[ ( -z "${PUBLIC_IP}" || "${PUBLIC_IP}" == "None" ) && -f "${WORKSPACE}/.scout-host" ]]; then
+    PUBLIC_IP="$(cat "${WORKSPACE}/.scout-host")"
 fi
 if [[ -z "${PUBLIC_IP}" || "${PUBLIC_IP}" == "None" ]]; then
   die "No public IP. Set SCOUT_PUBLIC_IP, write ${WORKSPACE}/.scout-host, or run 'aws login'"
