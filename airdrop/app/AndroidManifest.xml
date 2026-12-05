@@ -3,6 +3,9 @@
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
   <application android:label="Scout Drop" android:icon="@android:drawable/ic_menu_share"
       android:theme="@android:style/Theme.DeviceDefault.DayNight">
@@ -11,7 +14,7 @@
     </activity>
     <activity android:name=".ShareActivity" android:exported="true" android:label="AirDrop"
         android:icon="@android:drawable/ic_menu_share" android:excludeFromRecents="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight.Dialog.Alert">
+        android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert">
       <intent-filter>
         <action android:name="android.intent.action.SEND"/>
         <category android:name="android.intent.category.DEFAULT"/>
@@ -23,7 +26,8 @@
         <data android:mimeType="*/*"/>
       </intent-filter>
     </activity>
-    <service android:name=".DropService" android:exported="false" />
+    <activity android:name=".DeveloperActivity" android:exported="false" />
+    <service android:name=".DropService" android:exported="false" android:foregroundServiceType="connectedDevice" />
     <service android:name=".ReceiveTile" android:exported="true" android:label="AirDrop"
         android:icon="@android:drawable/ic_menu_share"
         android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

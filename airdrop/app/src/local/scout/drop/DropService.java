@@ -50,8 +50,20 @@ public final class DropService extends Service {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private NotificationManager nm;
-    private Owly receiver, sender;
+    private DropClient receiver, sender;
     private int failures;
+    private final android.content.BroadcastReceiver coexist = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a=i.getAction(); String why=null;
+            if (Intent.ACTION_AIRPLANE_MODE_CHANGED.equals(a) && i.getBooleanExtra("state",false)) why="Airplane mode is on";
+            if ("android.net.wifi.WIFI_AP_STATE_CHANGED".equals(a) && i.getIntExtra("wifi_state",0)==13) why="Hotspot is active";
+            if (android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(a)) {
+                android.net.NetworkInfo n=i.getParcelableExtra(android.net.wifi.p2p.WifiP2pManager.EXTRA_NETWORK_INFO);
+                if(n!=null && n.isConnected()) why="Wi-Fi Direct is active";
+            }
+            if(why!=null) { prefs(c).edit().putBoolean("receive",false).apply(); stopReceiver(); new Thread(()->DropClient.run("cancel")).start(); setStatus("Stopped: "+why); }
+        }
+    };
     private String sendingTo;
 
     static SharedPreferences prefs(Context c) {
@@ -68,6 +80,12 @@ public final class DropService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        DropClient.init(this);
+        android.content.IntentFilter filter=new android.content.IntentFilter();
+        filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+        filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
+        filter.addAction(android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
+        registerReceiver(coexist,filter);
         nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CH_STATUS, "AirDrop status", NotificationManager.IMPORTANCE_LOW));
         NotificationChannel ask = new NotificationChannel(CH_ASK, "Incoming AirDrop", NotificationManager.IMPORTANCE_HIGH);
@@ -75,6 +93,8 @@ public final class DropService extends Service {
         nm.createNotificationChannel(ask);
         nm.createNotificationChannel(new NotificationChannel(CH_DONE, "Finished transfers", NotificationManager.IMPORTANCE_DEFAULT));
     }
+
+    @Override public void onDestroy() { unregisterReceiver(coexist); main.removeCallbacks(expire); super.onDestroy(); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -84,8 +104,13 @@ public final class DropService extends Service {
         if (action == null) action = RECEIVE_ON;
         switch (action) {
             case RECEIVE_ON:
+                if (!prefs(this).getBoolean("enabled", true)) { setStatus("Scout Drop is off"); stopSelf(); break; }
                 prefs(this).edit().putBoolean("receive", true).apply();
                 failures = 0;
+                long until = android.os.SystemClock.elapsedRealtime() + 600000;
+                prefs(this).edit().putLong("receive_until", until).apply();
+                main.removeCallbacks(expire); main.postDelayed(expire, 600000);
+                Ble.start(this);
                 startReceiver();
                 break;
             case RECEIVE_OFF:
@@ -96,7 +121,7 @@ public final class DropService extends Service {
                 startSend(intent);
                 break;
             case CANCEL_SEND:
-                new Thread(() -> Owly.run("cancel")).start();
+                new Thread(() -> DropClient.run("cancel")).start();
                 break;
             case ACCEPT:
             case DECLINE:
@@ -109,12 +134,14 @@ public final class DropService extends Service {
 
     // ---- receive ---------------------------------------------------------
 
+    private final Runnable expire = () -> { prefs(this).edit().putBoolean("receive", false).apply(); stopReceiver(); };
+
     private void startReceiver() {
         if (receiver != null) return;
         setStatus("Starting AWDL…");
         receiving = true;
         new Thread(() -> {
-            Owly.Result up = Owly.run("start");
+            DropClient.Result up = DropClient.run("start");
             main.post(() -> {
                 if (!prefs(this).getBoolean("receive", false)) return;
                 if (!up.ok()) {
@@ -124,7 +151,7 @@ public final class DropService extends Service {
                     stopIfIdle();
                     return;
                 }
-                receiver = Owly.stream(new Owly.Listener() {
+                receiver = DropClient.stream(new DropClient.Listener() {
                     @Override public void onEvent(JSONObject e) { main.post(() -> onReceiveEvent(e)); }
                     @Override public void onExit(int code, String err) { main.post(() -> onReceiverExit(code, err)); }
                 }, "receive", deviceName(this));
@@ -134,6 +161,7 @@ public final class DropService extends Service {
 
     private void stopReceiver() {
         receiving = false;
+        main.removeCallbacks(expire); Ble.stop();
         if (receiver != null) {
             receiver.close();
             receiver = null;
@@ -224,29 +252,27 @@ public final class DropService extends Service {
     }
 
     private void received(JSONArray paths) {
-        if (paths == null || paths.length() == 0) return;
-        List<String> list = new ArrayList<>();
-        for (int i = 0; i < paths.length(); i++) list.add(paths.optString(i).replaceFirst("^/sdcard/", "/storage/emulated/0/"));
-        String[] arr = list.toArray(new String[0]);
-        final int n = arr.length;
-        final String first = arr[0];
-        MediaScannerConnection.scanFile(this, arr, null, (path, uri) -> {
-            if (!path.equals(first)) return;
-            main.post(() -> {
-                Intent open;
-                if (n == 1 && uri != null) {
-                    String ext = MimeTypeMap.getFileExtensionFromUrl(path);
-                    String type = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
-                    open = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type == null ? "*/*" : type)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } else {
-                    open = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-                }
-                String name = path.substring(path.lastIndexOf('/') + 1);
-                done(n == 1 ? "Received " + name : "Received " + n + " files",
-                    "Saved to Download/AirDrop", open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            });
-        });
+        if (paths == null) return;
+        new Thread(() -> {
+            for (int i=0; i<paths.length(); i++) {
+                String path=paths.optString(i);
+                try {
+                    java.io.File file=new java.io.File(path);
+                    android.content.ContentValues values=new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,file.getName());
+                    values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,"Download/AirDrop");
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING,1);
+                    Uri uri=getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+                    if (uri==null) throw new java.io.IOException("MediaStore insert failed");
+                    try (java.io.InputStream in=new java.io.FileInputStream(file); java.io.OutputStream out=getContentResolver().openOutputStream(uri)) {
+                        byte[] buf=new byte[65536]; int n; while((n=in.read(buf))!=-1) out.write(buf,0,n);
+                    } catch(Exception e) { getContentResolver().delete(uri,null,null); throw e; }
+                    values.clear(); values.put(android.provider.MediaStore.Downloads.IS_PENDING,0); getContentResolver().update(uri,values,null,null);
+                    Intent open=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    main.post(() -> done("Received " + file.getName(),"Saved to Download/AirDrop",open));
+                } catch(Exception e) { main.post(() -> done("Couldn't save received file",e.toString(),null)); }
+            }
+        }).start();
     }
 
     private void urls(JSONArray urls) {
@@ -275,13 +301,13 @@ public final class DropService extends Service {
         progress("Waiting for " + name + "…", -1, -1);
         Ble.start(this);
         new Thread(() -> {
-            Owly.Result up = Owly.run("start");
+            DropClient.Result up = DropClient.run("start");
             main.post(() -> {
                 if (!up.ok()) { sendDone("Can't send", up.err); return; }
                 List<String> args = new ArrayList<>();
                 if (url != null) { args.add("sendurl"); args.add(target); args.add(url); }
                 else { args.add("send"); args.add(target); args.addAll(files); }
-                sender = Owly.stream(new Owly.Listener() {
+                sender = DropClient.stream(new DropClient.Listener() {
                     String result;
                     @Override public void onEvent(JSONObject e) { main.post(() -> {
                         switch (e.optString("event")) {
@@ -381,7 +407,7 @@ public final class DropService extends Service {
                 TileService.requestListeningState(this, new ComponentName(this, ReceiveTile.class));
             } catch (Exception ignored) { }
             // Nobody needs the radio: give the Wi-Fi back to itself.
-            new Thread(() -> Owly.run("stop")).start();
+            new Thread(() -> DropClient.run("stop")).start();
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
         }

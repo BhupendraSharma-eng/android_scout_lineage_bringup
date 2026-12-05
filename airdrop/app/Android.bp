@@ -1,0 +1,16 @@
+android_app {
+    name: "ScoutDrop",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    required: ["privapp-permissions-scoutdrop"],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-scoutdrop",
+    src: "privapp-permissions-scoutdrop.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}
