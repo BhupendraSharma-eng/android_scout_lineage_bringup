@@ -1,0 +1,71 @@
+From 5b7c64deb1c1cd9d0a02f735679d2b83affa5f6d Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 15:50:17 +0000
+Subject: [PATCH] SystemUI: hold a draw wake lock for AOD time ticks
+
+With doze_suspend_display_state_supported the AOD display sits in
+DOZE_SUSPEND and only shows its last frame. ViewRootImpl takes the draw
+wake lock only in DOZE and only for activity windows, so the minute
+update (time and burn-in offset) never reached the panel: the clock
+froze. Stock Motorola SystemUI holds a draw wake lock on each tick
+(MotoBurnInController). Do the same in DozeUi: the display goes to DOZE
+long enough for the new frame to be composed, then suspends again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Ie471b2b67a406603fdf0628c387ac5aee50ff4d1
+---
+ .../src/com/android/systemui/doze/DozeUi.java        | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+index 8489fd8ee..24a027fa2 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeUi.java
+@@ -24,6 +24,7 @@ import static com.android.systemui.doze.DozeMachine.State.FINISH;
+ import android.app.AlarmManager;
+ import android.content.Context;
+ import android.os.Handler;
++import android.os.PowerManager;
+ import android.os.SystemClock;
+ import android.text.format.Formatter;
+ import android.util.Log;
+@@ -49,11 +50,14 @@ import javax.inject.Inject;
+  */
+ @DozeScope
+ public class DozeUi implements DozeMachine.Part {
++    private static final long DRAW_WAKE_LOCK_TIMEOUT_MS = 500;
+     private static final long TIME_TICK_DEADLINE_MILLIS = 90 * 1000; // 1.5min
+     private final Context mContext;
+     private final DozeHost mHost;
+     private final Handler mHandler;
+     private final WakeLock mWakeLock;
++    // Lifts a DOZE_SUSPEND display to DOZE while the minute update is drawn.
++    private final PowerManager.WakeLock mDrawWakeLock;
+     private DozeMachine mMachine;
+     private DozeMachine.State mState = null;
+     private final AlarmTimeout mTimeTicker;
+@@ -85,6 +89,9 @@ public class DozeUi implements DozeMachine.Part {
+             DozeLog dozeLog) {
+         mContext = context;
+         mWakeLock = wakeLock;
++        mDrawWakeLock = context.getSystemService(PowerManager.class)
++                .newWakeLock(PowerManager.DRAW_WAKE_LOCK, "DozeUi:timeTick");
++        mDrawWakeLock.setReferenceCounted(false);
+         mHost = host;
+         mHandler = handler;
+         mBgExecutor = bgExecutor;
+@@ -241,6 +248,11 @@ public class DozeUi implements DozeMachine.Part {
+     private void onTimeTick() {
+         verifyLastTimeTick();
+ 
++        // In DOZE_SUSPEND the display only shows its last frame, and ViewRootImpl does not take
++        // the draw wake lock for system windows. Hold it briefly so the display goes to DOZE and
++        // the new time and burn-in offset are composed, then let it suspend again.
++        mDrawWakeLock.acquire(DRAW_WAKE_LOCK_TIMEOUT_MS);
++
+         // Keep wakelock until a frame has been pushed.
+         mHandler.post(mWakeLock.wrap(mHost::dozeTimeTick));
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,56 @@
+From a078ee33a8a71cb0b4498d10c07e7bb3d0309f14 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 15:48:47 +0530
+Subject: [PATCH 10/12] AudioFlinger: publish the Dolby DAX profile for Dolby
+ decoders
+
+DAX selects its profile on the global DAP (DolbyAudioEffect.setIntParam,
+key 5, {0x0A000000, 1, profile}). The Dolby Codec2 decoders take the same
+profile only through their dolby.profile-index vendor parameter, which
+nothing sets, so they always ran profile 0. Mirror each profile the DAP
+accepts into sys.audio.dolby.dax_profile for CCodec to forward.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ services/audioflinger/Effects.cpp | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/services/audioflinger/Effects.cpp b/services/audioflinger/Effects.cpp
+index a5a2152..878a217 100644
+--- a/services/audioflinger/Effects.cpp
++++ b/services/audioflinger/Effects.cpp
+@@ -28,6 +28,7 @@
+ #include <afutils/FallibleLockGuard.h>
+ #include <audio_utils/channels.h>
+ #include <audio_utils/primitives.h>
++#include <cutils/properties.h>
+ #include <media/AudioCommonTypes.h>
+ #include <media/AudioContainers.h>
+ #include <media/AudioDeviceTypeAddr.h>
+@@ -1314,6 +1315,23 @@ status_t EffectModule::command(int32_t cmdCode,
+             mDapHeadTrackingRequested = mode == 1;
+         }
+     }
++    // DAX selects its profile on the global DAP. Dolby decoders take the same profile only through
++    // a Codec2 parameter, so publish the accepted DAX profile for CCodec to forward.
++    // DAX DolbyAudioEffect.setIntParam(): key 5, value {param id, count 1, value}.
++    if (cmdCode == EFFECT_CMD_SET_PARAM && status == OK && replySize == sizeof(int32_t)
++            && param->psize == sizeof(int32_t) && param->vsize == 3 * sizeof(int32_t)
++            && isEffect(DapPoseForwarder::kDapUuid)) {
++        constexpr int32_t kDaxSetIntParam = 5;
++        constexpr int32_t kDapParamProfile = 0x0A000000;
++        int32_t key, result, value[3];
++        memcpy(&key, param->data, sizeof(key));
++        memcpy(&result, reply->data(), sizeof(result));
++        memcpy(value, param->data + sizeof(key), sizeof(value));
++        if (key == kDaxSetIntParam && result == OK && value[0] == kDapParamProfile
++                && value[1] == 1) {
++            property_set("sys.audio.dolby.dax_profile", std::to_string(value[2]).c_str());
++        }
++    }
+     if (cmdCode != EFFECT_CMD_GET_PARAM && status == NO_ERROR) {
+         for (size_t i = 1; i < mHandles.size(); i++) {
+             IAfEffectHandle *h = mHandles[i];
+-- 
+2.43.0
+

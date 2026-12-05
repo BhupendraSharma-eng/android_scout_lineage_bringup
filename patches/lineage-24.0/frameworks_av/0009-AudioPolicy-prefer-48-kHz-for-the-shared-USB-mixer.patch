@@ -1,0 +1,39 @@
+From d09c528494b33ba7d171e526fc71bd09bb9d5708 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 07:55:01 +0530
+Subject: [PATCH 09/12] AudioPolicy: prefer 48 kHz for the shared USB mixer
+
+Retain the negotiated PCM format and mask and start unconfigured dynamic USB mixers at 48 kHz when that profile supports it. Preserve explicit preferred mixer requests and the default rate chosen for devices without 48 kHz.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ .../managerdefault/AudioPolicyManager.cpp           | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+index f2694f6..2005a85 100644
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -9849,6 +9849,19 @@ sp<SwAudioOutputDescriptor> AudioPolicyManager::openOutputWithProfileAndDevice(
+         audio_config_t config = AUDIO_CONFIG_INITIALIZER;
+         profile->pickAudioProfile(
+                 config.sample_rate, config.channel_mask, config.format);
++        // A shared USB mixer should start at the normal media rate when the
++        // device supports it. Explicit preferred mixer configs pass halConfig
++        // and retain the app's selected sample rate, format and channel mask.
++        constexpr uint32_t kUsbMixerRate = 48000;
++        if (audio_is_usb_out_device(deviceType) && flags == AUDIO_OUTPUT_FLAG_NONE
++                && std::any_of(profile->getAudioProfiles().begin(),
++                        profile->getAudioProfiles().end(), [&](const sp<AudioProfile>& candidate) {
++                    return candidate->isValid() && candidate->getFormat() == config.format
++                            && candidate->getChannels().count(config.channel_mask) != 0
++                            && candidate->getSampleRates().count(kUsbMixerRate) != 0;
++                })) {
++            config.sample_rate = kUsbMixerRate;
++        }
+         config.offload_info.sample_rate = config.sample_rate;
+         config.offload_info.channel_mask = config.channel_mask;
+         config.offload_info.format = config.format;
+-- 
+2.43.0
+

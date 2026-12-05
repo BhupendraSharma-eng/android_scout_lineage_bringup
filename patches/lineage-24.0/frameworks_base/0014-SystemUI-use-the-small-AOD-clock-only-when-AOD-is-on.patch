@@ -1,0 +1,40 @@
+From f5a2ffc993261e31af066f14ea9f4833eb7121a5 Mon Sep 17 00:00:00 2001
+From: scout-build <scout-build@localhost>
+Date: Fri, 4 Dec 2026 05:36:26 +0000
+Subject: [PATCH 14/14] SystemUI: use the small AOD clock only when AOD is on
+
+With AOD off the device still dozes while the screen is off. Switching to
+the small clock there made the large clock animate in off-centre on every
+screen on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Id0cd7eb6eae1327b8fbaf1b171eb4a95ee525cf4
+---
+ .../domain/interactor/KeyguardClockInteractor.kt      | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+index 62b20db14..43d506a7b 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+@@ -140,8 +140,15 @@ constructor(
+                 if (selectedSize == ClockSizeSetting.SMALL) {
+                     flowOf(ClockSize.SMALL)
+                 } else if (smallClockOnAod) {
+-                    combine(dynamicClockSize, keyguardInteractor.isDozing) { size, isDozing ->
+-                        if (isDozing) ClockSize.SMALL else size
++                    // Only with AOD on: with AOD off the device still dozes while the screen
++                    // is off, and switching the clock there made the large clock animate in
++                    // off-centre on every screen on.
++                    combine(
++                        dynamicClockSize,
++                        keyguardInteractor.isDozing,
++                        keyguardInteractor.isAodAvailable,
++                    ) { size, isDozing, isAodAvailable ->
++                        if (isDozing && isAodAvailable) ClockSize.SMALL else size
+                     }
+                 } else {
+                     dynamicClockSize
+-- 
+2.43.0
+

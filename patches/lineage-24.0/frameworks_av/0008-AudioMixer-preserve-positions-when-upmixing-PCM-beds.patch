@@ -1,0 +1,37 @@
+From 54015e425958a43dbcbcb19adc3d1479cb9a10da Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 07:55:01 +0530
+Subject: [PATCH 08/12] AudioMixer: preserve positions when upmixing PCM beds
+
+Use the existing positional remixer for strict upmixes. A 5.1 bed going into a 7.1 or 7.1.4 spatializer needs a channel copy with silence in unoccupied positions. The stereo downmix effect rejects that output configuration.
+
+Co-Authored-By: Codex <codex@openai.com>
+---
+ media/libaudioprocessing/AudioMixer.cpp | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/media/libaudioprocessing/AudioMixer.cpp b/media/libaudioprocessing/AudioMixer.cpp
+index 7ef9ff2..4a2e18f 100644
+--- a/media/libaudioprocessing/AudioMixer.cpp
++++ b/media/libaudioprocessing/AudioMixer.cpp
+@@ -170,6 +170,17 @@ status_t AudioMixer::Track::prepareForDownmix()
+                     && isAudioChannelPositionMask(mMixerChannelMask))) {
+         return NO_ERROR;
+     }
++    // A positional upmix copies each input channel to its matching speaker
++    // and supplies silence for empty positions. The downmix effect takes stereo
++    // output and rejects the multichannel mixer config used by the spatializer.
++    if (isAudioChannelPositionMask(channelMask)
++            && isAudioChannelPositionMask(mMixerChannelMask)
++            && (channelMask & mMixerChannelMask) == channelMask) {
++        mDownmixerBufferProvider.reset(new RemixBufferProvider(channelMask,
++                mMixerChannelMask, mMixerInFormat, kCopyBufferFrameCount));
++        reconfigureBufferProviders();
++        return NO_ERROR;
++    }
+     // DownmixerBufferProvider is only used for position masks.
+     if (audio_channel_mask_get_representation(channelMask)
+                 == AUDIO_CHANNEL_REPRESENTATION_POSITION
+-- 
+2.43.0
+

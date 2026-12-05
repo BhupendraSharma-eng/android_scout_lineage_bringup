@@ -1,0 +1,88 @@
+From 4a0ecb0d5886dc8be4175431e48808307710b593 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 18:50:49 +0530
+Subject: [PATCH 1/2] SurfaceFlinger: pass through DOZE before DOZE_SUSPEND
+
+On scout (MT6878, NT37706 video-mode panel) the kernel only moves the
+panel into its command-mode self-refresh doze while the display pipe is
+running. SystemUI goes straight from ON to DOZE_SUSPEND, so the switch
+happens during the CRTC disable, after the video stream stops: a 1 s
+CMDQ timeout, and the panel keeps no frame, so the always-on display
+goes blank.
+
+When debug.sf.force_set_doze_before_suspend is set (stock MediaTek
+vendor prop), set DOZE first, compose one frame, then DOZE_SUSPEND.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ services/surfaceflinger/SurfaceFlinger.cpp | 33 ++++++++++++++++++++++
+ services/surfaceflinger/SurfaceFlinger.h   |  2 ++
+ 2 files changed, 35 insertions(+)
+
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 9128394..84a03a5 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -594,6 +594,9 @@ SurfaceFlinger::SurfaceFlinger(Factory& factory) : SurfaceFlinger(factory, SkipI
+     mRefreshRateOverlayShowInMiddle =
+             property_get_bool("debug.sf.show_refresh_rate_overlay_in_middle", 0);
+ 
++    mForceDozeBeforeSuspend =
++            base::GetBoolProperty("debug.sf.force_set_doze_before_suspend"s, false);
++
+     if (base::GetBoolProperty("ro.debuggable", false) &&
+         base::GetBoolProperty("debug.sf.enable_transaction_tracing"s, true)) {
+         mTransactionTracing.emplace();
+@@ -6641,6 +6644,36 @@ void SurfaceFlinger::setPowerMode(const sp<IBinder>& displayToken, int mode) {
+     const auto powerMode = static_cast<hal::PowerMode>(mode);
+     const char* whence = __func__;
+     SFTRACE_FORMAT("%s(%s)", whence, toString(powerMode).c_str());
++
++    // Some panels (MediaTek DSI video-mode panels with a command-mode doze) only switch into
++    // their self-refresh doze mode while the display pipe is running, and keep the last frame
++    // composed after that switch. Going straight from ON to DOZE_SUSPEND leaves the panel with
++    // no frame, so the always-on display goes blank. Pass through DOZE and compose one frame
++    // first.
++    if (powerMode == hal::PowerMode::DOZE_SUSPEND && mForceDozeBeforeSuspend) {
++        const bool fromOn =
++                mScheduler
++                        ->schedule([=, this]() FTL_FAKE_GUARD(kMainThreadContext) {
++                            const auto display = FTL_FAKE_GUARD(mStateLock,
++                                                                getDisplayDeviceLocked(
++                                                                        displayToken));
++                            return display && !display->isVirtual() &&
++                                    display->getPowerMode() == hal::PowerMode::ON;
++                        })
++                        .get();
++        if (fromOn) {
++            ALOGI("%s: forcing DOZE and one frame before DOZE_SUSPEND", whence);
++            setPowerMode(displayToken, static_cast<int>(hal::PowerMode::DOZE));
++            mScheduler
++                    ->schedule([this]() FTL_FAKE_GUARD(kMainThreadContext) {
++                        mVisibleRegionsDirty = true;
++                        scheduleRepaint();
++                    })
++                    .wait();
++            std::this_thread::sleep_for(100ms);
++        }
++    }
++
+     mPowerModeInProgressCount++;
+     auto future = mScheduler->schedule([=, this]() FTL_FAKE_GUARD(kMainThreadContext)
+                                                -> std::pair<ftl::Future<status_t>,
+diff --git a/services/surfaceflinger/SurfaceFlinger.h b/services/surfaceflinger/SurfaceFlinger.h
+index 9d8ef03..7fd5cc8 100644
+--- a/services/surfaceflinger/SurfaceFlinger.h
++++ b/services/surfaceflinger/SurfaceFlinger.h
+@@ -1683,6 +1683,8 @@ private:
+     std::atomic_bool mPowerModeChangeInProgress{false};
+     // Whether a display should be turned on when initialized
+     bool mSkipPowerOnForQuiescent;
++    // Go through DOZE (and compose a frame) before DOZE_SUSPEND when coming from ON.
++    bool mForceDozeBeforeSuspend = false;
+ 
+     // used for omitting vsync callbacks to apps when the display is not updatable
+     int mRefreshableDisplays GUARDED_BY(kMainThreadContext) = 0;
+-- 
+2.56.1
+

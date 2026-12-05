@@ -1,0 +1,125 @@
+From 7bf396e90539236a83c10f6d85107504bf34c2c4 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 15:48:47 +0530
+Subject: [PATCH 11/12] CCodec: make Dolby decoders follow the Dolby app
+ profile
+
+For c2.dolby.* decoders, map sys.audio.dolby.dax_profile (published by
+AudioFlinger) to the decoder profile ids and set
+vendor.dolby.profile-index.value at configure, then again whenever the
+property changes during playback. SpatialAudio, which the decoders lack,
+maps to Dynamic. An app that sets the parameter itself is left alone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ media/codec2/sfplugin/CCodec.cpp              | 55 +++++++++++++++++++
+ .../include/media/stagefright/CCodec.h        |  6 ++
+ 2 files changed, 61 insertions(+)
+
+diff --git a/media/codec2/sfplugin/CCodec.cpp b/media/codec2/sfplugin/CCodec.cpp
+index 292e9ab..fde2d52 100644
+--- a/media/codec2/sfplugin/CCodec.cpp
++++ b/media/codec2/sfplugin/CCodec.cpp
+@@ -79,6 +79,32 @@ using ::android::media::AidlGraphicBufferSource;
+ using ::android::media::WAidlGraphicBufferSource;
+ using ::android::media::aidl_conversion::fromAidlStatus;
+ 
++namespace {
++
++// Codec2 vendor parameter of the Dolby decoders (C2SimpleValueStruct, field "value").
++constexpr char kDolbyProfileKey[] = "vendor.dolby.profile-index.value";
++
++// AudioFlinger publishes the profile that DAX applies to the global DAP.
++// Maps DAX profile ids (dax-default.xml) to the decoders' profile ids:
++// Dynamic 0, Movie 1, Music 2, Custom 3, (AtmosMusic 4,) Game 5, Voice 6.
++int32_t getDolbyDecoderProfile() {
++    switch (property_get_int32("sys.audio.dolby.dax_profile", -1)) {
++        case 0: return 0;  // Dynamic
++        case 1: return 1;  // Movie
++        case 2: return 2;  // Music
++        case 3: return 3;  // Custom
++        case 4: return 0;  // SpatialAudio: the decoder has no spatial profile; use Dynamic
++        case 5:            // Mobility profiles
++        case 6:
++        case 7: return 0;
++        case 8: return 5;  // Game
++        case 9: return 6;  // Voice
++        default: return -1;  // unknown: keep the decoder default
++    }
++}
++
++}  // namespace
++
+ typedef hardware::media::omx::V1_0::IGraphicBufferSource HGraphicBufferSource;
+ typedef aidl::android::media::IAidlGraphicBufferSource AGraphicBufferSource;
+ typedef CCodecConfig Config;
+@@ -1738,6 +1764,15 @@ void CCodec::configure(const sp<AMessage> &msg) {
+             sdkParams = msg->dup();
+             sdkParams->removeEntryAt(sdkParams->findEntryByName(PARAMETER_KEY_VIDEO_BITRATE));
+         }
++        mDolbyProfile = -1;
++        mDolbyDecoder = !encoder && comp->getName().rfind("c2.dolby.", 0) == 0
++                && !msg->contains(kDolbyProfileKey);
++        if (mDolbyDecoder) {
++            if (sdkParams == msg) {
++                sdkParams = msg->dup();
++            }
++            updateDolbyDecoderProfile(true /* configuring */, sdkParams);
++        }
+         err = config->getConfigUpdateFromSdkParams(
+                 comp, sdkParams, Config::IS_CONFIG, C2_DONT_BLOCK, &configUpdate);
+         if (err != OK) {
+@@ -3094,6 +3129,22 @@ void CCodec::onWorkDone(std::list<std::unique_ptr<C2Work>> &workItems) {
+     }
+ }
+ 
++void CCodec::updateDolbyDecoderProfile(bool configuring, const sp<AMessage> &sdkParams) {
++    const int32_t profile = getDolbyDecoderProfile();
++    if (profile < 0 || profile == mDolbyProfile) {
++        return;
++    }
++    mDolbyProfile = profile;
++    ALOGD("Dolby decoder profile -> %d", profile);
++    if (configuring) {
++        sdkParams->setInt32(kDolbyProfileKey, profile);
++        return;
++    }
++    sp<AMessage> params = new AMessage;
++    params->setInt32(kDolbyProfileKey, profile);
++    signalSetParameters(params);
++}
++
+ void CCodec::onInputBufferDone(uint64_t frameIndex, size_t arrayIndex) {
+     mChannel->onInputBufferDone(frameIndex, arrayIndex);
+     if (arrayIndex == 0) {
+@@ -3185,6 +3236,10 @@ void CCodec::onMessageReceived(const sp<AMessage> &msg) {
+             if (shouldPost) {
+                 (new AMessage(kWhatWorkDone, this))->post();
+             }
++            if (mDolbyDecoder) {
++                // Follow Dolby app profile changes during playback.
++                updateDolbyDecoderProfile(false /* configuring */, nullptr);
++            }
+ 
+             // handle configuration changes in work done
+             std::shared_ptr<const C2StreamInitDataInfo::output> initData;
+diff --git a/media/codec2/sfplugin/include/media/stagefright/CCodec.h b/media/codec2/sfplugin/include/media/stagefright/CCodec.h
+index ab0290c..4523cb8 100644
+--- a/media/codec2/sfplugin/include/media/stagefright/CCodec.h
++++ b/media/codec2/sfplugin/include/media/stagefright/CCodec.h
+@@ -216,6 +216,12 @@ private:
+     sp<AMessage> mMetrics;
+     std::unique_ptr<CCodecResources> mCodecResources;
+ 
++    // Dolby decoders follow the profile selected in the Dolby app (published by AudioFlinger).
++    // Only touched on the CCodec looper.
++    bool mDolbyDecoder = false;
++    int32_t mDolbyProfile = -1;
++    void updateDolbyDecoderProfile(bool configuring, const sp<AMessage> &sdkParams);
++
+     friend class CCodecCallbackImpl;
+ 
+     DISALLOW_EVIL_CONSTRUCTORS(CCodec);
+-- 
+2.43.0
+

@@ -1,0 +1,357 @@
+From 3cf77f898ac4dc595f94d1d219e583327310107b Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 16:32:06 +0000
+Subject: [PATCH 13/14] SystemUI: Motorola-style AOD burn-in sweep and AOD
+ layout options
+
+For panels that only light part of the screen in AOD (Scout's NT37706
+keeps rows ~0-1416), add device options, all disabled by default:
+
+- aod_burn_in_sweep_{top,bottom,step,x}: like stock MotoBurnInController,
+  move the AOD content step px per time tick up to the top of the area,
+  down to the bottom and back, plus a random horizontal step. Content
+  outside the area is clamped into it.
+- config_aodSmallClock: use the small clock while dozing.
+- aod_indication_bottom: lift the keyguard indication text on AOD so it
+  ends at this row.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Id8122e4f951ac915a4dc40d7e3bb9d54b4d6b783
+---
+ packages/SystemUI/res/values/config.xml       |  4 +
+ packages/SystemUI/res/values/dimens.xml       | 12 +++
+ .../interactor/KeyguardClockInteractor.kt     | 15 ++++
+ .../ui/binder/KeyguardIndicationAreaBinder.kt | 21 +++++
+ .../ui/binder/KeyguardRootViewBinder.kt       | 38 +++++++++
+ .../ui/viewmodel/AodBurnInViewModel.kt        | 78 ++++++++++++++++++-
+ .../KeyguardIndicationAreaViewModel.kt        |  4 +
+ 7 files changed, 168 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index 140bb805a..26abd04f0 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -1255,4 +1255,8 @@
+     Indicates whether to use the Alerts channel for storage notifications.
+     -->
+     <bool name="config_storageNotificationsUseAlertsChannel">false</bool>
++    <!-- Use the small clock while dozing, for panels that only light part of the screen in
++         AOD, where the large clock does not fit. -->
++    <bool name="config_aodSmallClock">false</bool>
++
+ </resources>
+diff --git a/packages/SystemUI/res/values/dimens.xml b/packages/SystemUI/res/values/dimens.xml
+index 937b1a03c..6f0acfee3 100644
+--- a/packages/SystemUI/res/values/dimens.xml
++++ b/packages/SystemUI/res/values/dimens.xml
+@@ -1135,6 +1135,18 @@
+     <!-- The maximum offset in either direction that icons move to prevent burn-in on AOD. -->
+     <dimen name="default_burn_in_prevention_offset">15dp</dimen>
+ 
++    <!-- AOD burn-in sweep area (Motorola style). The AOD content is moved inside
++         [top, bottom] by aod_burn_in_sweep_step px per time tick, plus a random horizontal
++         offset of up to aod_burn_in_sweep_x. Disabled while bottom <= top. -->
++    <dimen name="aod_burn_in_sweep_top">0px</dimen>
++    <dimen name="aod_burn_in_sweep_bottom">0px</dimen>
++    <dimen name="aod_burn_in_sweep_step">0px</dimen>
++    <dimen name="aod_burn_in_sweep_x">0px</dimen>
++
++    <!-- Bottom of the keyguard indication text on AOD, for panels that only light part of the
++         screen in AOD. 0 leaves it at its lockscreen position. -->
++    <dimen name="aod_indication_bottom">0px</dimen>
++
+     <!-- The maximum offset for the under-display fingerprint sensor (UDFPS) icon in either
+          direction that elements are moved to prevent burn-in on AOD-->
+     <dimen name="udfps_burn_in_offset_x">7px</dimen>
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+index 689b330a5..62b20db14 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/domain/interactor/KeyguardClockInteractor.kt
+@@ -17,6 +17,7 @@
+ 
+ package com.android.systemui.keyguard.domain.interactor
+ 
++import android.content.Context
+ import android.util.Log
+ import com.android.keyguard.ClockEventController
+ import com.android.systemui.dagger.SysUISingleton
+@@ -31,7 +32,9 @@ import com.android.systemui.keyguard.shared.model.KeyguardState.LOCKSCREEN
+ import com.android.systemui.media.controls.domain.pipeline.interactor.MediaCarouselInteractor
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockId
++import com.android.systemui.res.R
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.shade.ShadeDisplayAware
+ import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+ import com.android.systemui.statusbar.notification.domain.interactor.ActiveNotificationsInteractor
+ import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNotificationInteractor
+@@ -67,7 +70,15 @@ constructor(
+     @Application private val applicationScope: CoroutineScope,
+     val keyguardClockRepository: KeyguardClockRepository,
+     private val wallpaperFocalAreaInteractor: WallpaperFocalAreaInteractor,
++    @ShadeDisplayAware context: Context,
+ ) {
++    /**
++     * Whether to use the small clock while dozing, for panels that only light part of the
++     * screen in AOD, where the large clock does not fit.
++     */
++    private val smallClockOnAod: Boolean =
++        context.resources.getBoolean(R.bool.config_aodSmallClock)
++
+     private val isOnAod: Flow<Boolean> =
+         keyguardTransitionInteractor.currentKeyguardState.map { it == AOD }
+ 
+@@ -128,6 +139,10 @@ constructor(
+             .flatMapLatestConflated { selectedSize ->
+                 if (selectedSize == ClockSizeSetting.SMALL) {
+                     flowOf(ClockSize.SMALL)
++                } else if (smallClockOnAod) {
++                    combine(dynamicClockSize, keyguardInteractor.isDozing) { size, isDozing ->
++                        if (isDozing) ClockSize.SMALL else size
++                    }
+                 } else {
+                     dynamicClockSize
+                 }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
+index 1a8bf001e..453bbecb0 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardIndicationAreaBinder.kt
+@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.flatMapLatest
+ import kotlinx.coroutines.flow.map
++import kotlin.math.min
+ 
+ /**
+  * Binds a keyguard indication area view to its view-model.
+@@ -98,6 +99,9 @@ object KeyguardIndicationAreaBinder {
+                             .flatMapLatest { defaultBurnInOffsetY ->
+                                 viewModel.indicationAreaTranslationY(defaultBurnInOffsetY)
+                             }
++                            .combine(viewModel.aodTransition) { translationY, aod ->
++                                translationY + aod * aodLift(view, indicationText)
++                            }
+                             .collect { translationY -> view.translationY = translationY }
+                     }
+ 
+@@ -153,4 +157,21 @@ object KeyguardIndicationAreaBinder {
+     )
+ 
+     private const val TAG = "KeyguardIndicationAreaBinder"
++
++    /**
++     * On AOD, how far to move the indication area up so the bottom of its text sits at
++     * [R.dimen.aod_indication_bottom]: for panels that only light part of the screen in AOD.
++     * 0 when the device does not set it.
++     */
++    private fun aodLift(view: View, text: View): Float {
++        val target = view.resources.getDimensionPixelSize(R.dimen.aod_indication_bottom)
++        if (target <= 0 || !view.isLaidOut) return 0f
++        var bottom = text.bottom
++        var parent = text.parent as? View
++        while (parent != null && parent !== view) {
++            bottom += parent.top
++            parent = parent.parent as? View
++        }
++        return min(0, target - (view.top + bottom)).toFloat()
++    }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
+index 08a0e5c0f..a2516eed5 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/KeyguardRootViewBinder.kt
+@@ -72,6 +72,8 @@ import com.android.systemui.util.ui.stopAnimating
+ import com.android.systemui.util.ui.value
+ import com.google.android.msdl.data.model.MSDLToken
+ import com.google.android.msdl.domain.MSDLPlayer
++import androidx.constraintlayout.widget.ConstraintHelper
++import kotlin.math.max
+ import kotlin.math.min
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.DisposableHandle
+@@ -462,6 +464,42 @@ object KeyguardRootViewBinder {
+             if (calculatedMinViewY != burnInParams.value.minViewY()) {
+                 burnInParams.update { current -> current.copy(minViewY = { calculatedMinViewY }) }
+             }
++
++            // Bounds of the content that burn-in translation moves on AOD.
++            var burnInTop = Int.MAX_VALUE
++            var burnInBottom = Int.MIN_VALUE
++            val burnInViews =
++                ((childViews[burnInLayerId] as? ConstraintHelper)
++                    ?.referencedIds
++                    // The 1 px anchor at the bottom of the screen is not content.
++                    ?.filter { it != R.id.burn_in_layer_empty_view }
++                    ?.mapNotNull {
++                    view.findViewById<View>(it)
++                } ?: emptyList()) +
++                    listOfNotNull(
++                        childViews[sliceViewId],
++                        childViews[largeClockId],
++                        childViews[largeClockDateId],
++                        childViews[aodPromotedNotificationId],
++                        childViews[aodNotificationIconContainerId],
++                    )
++            for (burnInView in burnInViews) {
++                if (isUserVisible(burnInView)) {
++                    burnInTop = min(burnInTop, burnInView.top)
++                    burnInBottom = max(burnInBottom, burnInView.bottom)
++                }
++            }
++            if (
++                burnInTop != burnInParams.value.minBurnInViewY() ||
++                    burnInBottom != burnInParams.value.maxBurnInViewY()
++            ) {
++                burnInParams.update { current ->
++                    current.copy(
++                        minBurnInViewY = { burnInTop },
++                        maxBurnInViewY = { burnInBottom },
++                    )
++                }
++            }
+         }
+ 
+         private fun isUserVisible(view: View): Boolean {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
+index c689f76f3..6c81e5afb 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/AodBurnInViewModel.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.systemui.keyguard.ui.viewmodel
+ 
++import android.content.Context
+ import android.util.Log
+ import android.util.MathUtils
+ import androidx.compose.runtime.getValue
+@@ -41,6 +42,7 @@ import dagger.assisted.AssistedFactory
+ import dagger.assisted.AssistedInject
+ import javax.inject.Inject
+ import kotlin.math.max
++import kotlin.math.min
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
+ import kotlinx.coroutines.flow.Flow
+@@ -75,6 +77,7 @@ constructor(
+     private val aodToLockscreenTransitionViewModel: AodToLockscreenTransitionViewModel,
+     private val occludedToLockscreenTransitionViewModel: OccludedToLockscreenTransitionViewModel,
+     private val keyguardClockViewModel: KeyguardClockViewModel,
++    @ShadeDisplayAware private val context: Context,
+ ) {
+     private val TAG = "AodBurnInViewModel"
+     private val burnInParams = MutableStateFlow(BurnInParameters())
+@@ -204,11 +207,12 @@ constructor(
+                     }
+                 }
+                 .map { Interpolators.FAST_OUT_SLOW_IN.getInterpolation(it.value) },
+-            burnInInteractor.burnIn(
+-                xDimenResourceId = R.dimen.burn_in_prevention_offset_x,
+-                yDimenResourceId = R.dimen.burn_in_prevention_offset_y,
+-            ),
++            burnInSource(params),
+         ) { interpolated, burnIn ->
++            if (interpolated == 0f) {
++                // Out of AOD: the next AOD session sweeps from the laid-out position again.
++                sweepStartMs = 0L
++            }
+             val useAltAod =
+                 keyguardClockViewModel.currentClock.value
+                     ?.config
+@@ -227,6 +231,68 @@ constructor(
+             )
+         }
+     }
++    private var sweepStartMs = 0L
++
++    /**
++     * Burn-in movement for AOD. When the device sets an AOD sweep area, use the Motorola-style
++     * sweep: on every time tick the AOD content moves [R.dimen.aod_burn_in_sweep_step] px, up to
++     * the top of the area, down to the bottom and back, plus a random horizontal step. This keeps
++     * the content inside a panel AOD window and spreads wear over the whole area. Otherwise use
++     * the default AOSP offsets.
++     */
++    private fun burnInSource(params: BurnInParameters): Flow<BurnInModel> {
++        val res = context.resources
++        val areaTop = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_top)
++        val areaBottom = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_bottom)
++        val step = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_step)
++        if (areaBottom <= areaTop || step <= 0) {
++            return burnInInteractor.burnIn(
++                xDimenResourceId = R.dimen.burn_in_prevention_offset_x,
++                yDimenResourceId = R.dimen.burn_in_prevention_offset_y,
++            )
++        }
++        val xStep = res.getDimensionPixelSize(R.dimen.aod_burn_in_sweep_x)
++        return keyguardInteractor.dozeTimeTick.map {
++            sweep(params, areaTop, areaBottom, step, xStep)
++        }
++    }
++
++    private fun sweep(
++        params: BurnInParameters,
++        areaTop: Int,
++        areaBottom: Int,
++        step: Int,
++        xStep: Int,
++    ): BurnInModel {
++        val now = System.currentTimeMillis()
++        if (sweepStartMs == 0L) sweepStartMs = now
++        val translationX = intArrayOf(-xStep, 0, xStep).random()
++        val contentTop = params.minBurnInViewY()
++        val contentBottom = params.maxBurnInViewY()
++        if (contentTop == Int.MAX_VALUE || contentBottom <= contentTop) {
++            return BurnInModel(translationX = translationX)
++        }
++        // Offsets that keep the content inside the area: lo moves it to the top, hi to the bottom.
++        val lo = areaTop - contentTop
++        val hi = areaBottom - contentBottom
++        val span = hi - lo
++        if (span <= 0) {
++            // Taller than the area: centre it and only move horizontally.
++            return BurnInModel(translationX = translationX, translationY = (lo + hi) / 2)
++        }
++        // Start from the laid-out position (clamped into the area), go up to the top, down to
++        // the bottom and back: a triangle wave of period 2 * span, step px per minute.
++        val start = min(max(0, lo), hi)
++        val cycleMs = 2L * span * MILLIS_PER_MINUTE / step
++        val moved = ((now - sweepStartMs) % cycleMs) * step / MILLIS_PER_MINUTE
++        val phase = (span - (start - lo) + moved) % (2L * span)
++        val y = lo + kotlin.math.abs(span - phase).toInt()
++        return BurnInModel(translationX = translationX, translationY = y)
++    }
++
++    private companion object {
++        const val MILLIS_PER_MINUTE = 60_000L
++    }
+ }
+ 
+ class BurnInMovementState
+@@ -254,6 +320,10 @@ data class BurnInParameters(
+     val topInset: () -> Int = { 0 },
+     /** The min y-value of the visible elements on lockscreen */
+     val minViewY: () -> Int = { Int.MAX_VALUE },
++    /** The laid-out top of the content that moves for burn-in on AOD */
++    val minBurnInViewY: () -> Int = { Int.MAX_VALUE },
++    /** The laid-out bottom of the content that moves for burn-in on AOD */
++    val maxBurnInViewY: () -> Int = { Int.MIN_VALUE },
+     /** The current y translation of the view */
+     val translationY: () -> Float? = { null },
+     /** The current x translation of the view */
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
+index 7d7640870..d76c4386a 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/viewmodel/KeyguardIndicationAreaViewModel.kt
+@@ -57,6 +57,10 @@ constructor(
+     @Main private val mainDispatcher: CoroutineDispatcher,
+ ) {
+ 
++    /** Progress of the transition to AOD, 1 while on AOD. */
++    val aodTransition: Flow<Float> =
++        keyguardTransitionInteractor.transitionValue(KeyguardState.AOD)
++
+     /** Notifies when a new configuration is set */
+     val configurationChange: Flow<Unit> = configurationInteractor.onAnyConfigurationChange
+ 
+-- 
+2.43.0
+

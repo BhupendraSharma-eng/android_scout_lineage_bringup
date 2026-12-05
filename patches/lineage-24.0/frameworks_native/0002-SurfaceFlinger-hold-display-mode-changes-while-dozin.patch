@@ -1,0 +1,49 @@
+From 24d0bbe996064f5effcc1162dd6636095db8c9a1 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Thu, 3 Dec 2026 20:51:51 +0530
+Subject: [PATCH 2/2] SurfaceFlinger: hold display mode changes while dozing
+
+On scout (MT6878, NT37706) a mode change applied while the panel is in
+its command-mode doze is recorded by the driver, but on wake the panel
+goes back to video mode with the timing it had when it entered doze.
+SurfaceFlinger asks for 120 Hz during AOD, so after an unlock the panel
+runs at 60 Hz while SurfaceFlinger and apps pace for 120 Hz, which is
+very janky until the next idle 120 -> 60 -> 120 switch.
+
+Keep the desired mode pending while the display is in DOZE or
+DOZE_SUSPEND, so it is applied as a real switch once the display is ON
+(stock MediaTek SurfaceFlinger locks the rate in doze for the same
+reason). Gated on debug.sf.force_set_doze_before_suspend.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ services/surfaceflinger/SurfaceFlinger.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 84a03a5..e5c1d0b 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -1649,6 +1649,19 @@ void SurfaceFlinger::initiateDisplayModeChanges() {
+             continue;
+         }
+ 
++        // The doze panel mode cannot be retimed: a mode applied while dozing is recorded by the
++        // driver but the old timing comes back on wake, and nothing switches it again. Keep the
++        // request pending until the display is ON, so it is applied as a real switch.
++        if (mForceDozeBeforeSuspend) {
++            if (const auto display = getDisplayDeviceLocked(initialDisplayId)) {
++                const auto powerMode = display->getPowerMode();
++                if (powerMode == hal::PowerMode::DOZE ||
++                    powerMode == hal::PowerMode::DOZE_SUSPEND) {
++                    continue;
++                }
++            }
++        }
++
+         auto initialDesiredModeOpt = mDisplayModeController.getDesiredMode(initialDisplayId);
+ 
+         if (!initialDesiredModeOpt) {
+-- 
+2.56.1
+

@@ -1,0 +1,35 @@
+From 6d23168c92022e3685f2693c7e38f5724f68cc86 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 10:55:54 +0000
+Subject: [PATCH 12/12] AudioPolicy: accept spatializer outputs with extra
+ flags
+
+getSpatializerOutputProfile() only took profiles whose flags are exactly
+AUDIO_OUTPUT_FLAG_SPATIALIZER. Scout spatializes multichannel audio on USB
+DACs through a SPATIALIZER|DEEP_BUFFER output on the MediaTek primary HAL,
+which keeps USB on the vendor path; match on the spatializer bit instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: I5f2e87635b32f5c21aca2f20d12fe43328957867
+---
+ services/audiopolicy/managerdefault/AudioPolicyManager.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+index 2005a85..c85eea2 100644
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -1316,7 +1316,9 @@ sp<IOProfile> AudioPolicyManager::getSpatializerOutputProfile(
+ {
+     for (const auto& hwModule : mHwModules) {
+         for (const auto& curProfile : hwModule->getOutputProfiles()) {
+-            if (curProfile->getFlags() != AUDIO_OUTPUT_FLAG_SPATIALIZER) {
++            // Also accept spatializer outputs with extra flags: Scout's USB DAC spatializer on
++            // the MediaTek primary HAL is SPATIALIZER|DEEP_BUFFER.
++            if ((curProfile->getFlags() & AUDIO_OUTPUT_FLAG_SPATIALIZER) == 0) {
+                 continue;
+             }
+             if (!devices.empty()) {
+-- 
+2.43.0
+
