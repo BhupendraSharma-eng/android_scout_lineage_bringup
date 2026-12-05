@@ -64,3 +64,5 @@ Fixed in the device tree; listed so the reasons are not lost.
 | 32 | scoutdropd | Failed receive leaves an empty inbox directory | open | — |
 | 33 | scoutdropd | `.md` arrives as `application/octet-stream` | open (UTI → MIME table) | — |
 | 34 | Scout Drop | Mac only listens after a BLE advert; advert dies on Bluetooth toggle | open: daemon should own the advert | — |
+| 35 | ScoutDrop app | First 20261205 build boot-looped: system_server `IllegalStateException: Signature\|privileged permissions not in privileged permission allowlist ... SCHEDULE_EXACT_ALARM` | `prebuilt_etc` installed the permission files without `.xml` (needs `filename_from_src: true`), and the allowlist lacked `SCHEDULE_EXACT_ALARM` | app `fe050b9` |
+| 36 | scoutdropd | ROM service crash-looped (`init.svc.scoutdropd=restarting`) | Defaults still pointed at the superseded vendor layout; system_ext defaults + explicit `--config/--override` in the rc | owly `ebaedc9`, device `ac469f0` |
