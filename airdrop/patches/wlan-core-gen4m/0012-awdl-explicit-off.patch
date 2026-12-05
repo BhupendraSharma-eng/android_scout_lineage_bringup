@@ -1,0 +1,120 @@
+From fcd631b2c6a3631ef27d9e6e3a8a0682a8ab3844 Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 18:04:55 +0530
+Subject: [PATCH] awdl: explicit off returns the driver to inert and removes
+ awdlmon0
+
+awdl_ctl with freq 0 and a zero flags byte clears g_awdl_active, stops
+the keep-alive work, purges queued TX and unregisters awdlmon0 from a
+work item (the vendor command holds RTNL). Create and destroy serialize
+on a mutex and both follow g_awdl_active.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ os/linux/gl_cfg80211.c | 48 ++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 44 insertions(+), 4 deletions(-)
+
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 1e61195..89f0623 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -3025,6 +3025,8 @@ static struct work_struct g_awdl_peer_work;
+ static atomic_t g_awdl_tx_logs = ATOMIC_INIT(0);
+ static struct sk_buff_head g_awdl_txq;
+ static struct work_struct g_awdl_tx_work, g_awdl_create_work;
++static struct work_struct g_awdl_destroy_work;
++static DEFINE_MUTEX(g_awdl_mon_lock);
+ static struct delayed_work g_awdl_keep_work;
+ static const uint8_t g_awdl_bssid[ETH_ALEN] = {
+ 	0x00, 0x25, 0x00, 0xff, 0x94, 0x73};
+@@ -3380,17 +3382,20 @@ static void awdl_create_work_fn(struct work_struct *w)
+ {
+ 	struct net_device *dev;
+ 
+-	if (g_awdl_mon)
+-		return;
++	mutex_lock(&g_awdl_mon_lock);
++	if (g_awdl_mon || !READ_ONCE(g_awdl_active))
++		goto out;
+ 	dev = alloc_netdev(0, "awdlmon%d", NET_NAME_ENUM, awdl_mon_setup);
+ 	if (!dev)
+-		return;
++		goto out;
+ 	if (register_netdev(dev)) {
+ 		free_netdev(dev);
+-		return;
++		goto out;
+ 	}
+ 	WRITE_ONCE(g_awdl_mon, dev);
+ 	DBGLOG(REQ, INFO, "awdl: created %s\n", dev->name);
++out:
++	mutex_unlock(&g_awdl_mon_lock);
+ }
+ 
+ /* Keep the P2P device BSS (own MAC = p2p0 MAC = AWDL address) active on the
+@@ -3423,6 +3428,24 @@ static void awdl_keep_work_fn(struct work_struct *w)
+ 		msecs_to_jiffies(AWDL_ROC_MS));
+ }
+ 
++/* Runs outside the vendor command (which holds RTNL). Create and destroy
++ * serialize on g_awdl_mon_lock and both follow g_awdl_active, so the last
++ * on/off request wins whatever order the works run in.
++ */
++static void awdl_destroy_work_fn(struct work_struct *w)
++{
++	struct net_device *dev;
++
++	mutex_lock(&g_awdl_mon_lock);
++	dev = g_awdl_mon;
++	if (dev && !READ_ONCE(g_awdl_active)) {
++		WRITE_ONCE(g_awdl_mon, NULL);
++		unregister_netdev(dev);
++		DBGLOG(REQ, INFO, "awdl: removed monitor netdev\n");
++	}
++	mutex_unlock(&g_awdl_mon_lock);
++}
++
+ static void awdl_init_once(void)
+ {
+ 	if (g_awdl_inited)
+@@ -3431,6 +3454,7 @@ static void awdl_init_once(void)
+ 	INIT_WORK(&g_awdl_tx_work, awdl_tx_work_fn);
+ 	INIT_WORK(&g_awdl_peer_work, awdl_peer_work_fn);
+ 	INIT_WORK(&g_awdl_create_work, awdl_create_work_fn);
++	INIT_WORK(&g_awdl_destroy_work, awdl_destroy_work_fn);
+ 	INIT_DELAYED_WORK(&g_awdl_keep_work, awdl_keep_work_fn);
+ 	g_awdl_inited = true;
+ }
+@@ -3504,6 +3528,7 @@ void awdlMonCleanup(void)
+ 	g_awdl_freq = 0;
+ 	cancel_delayed_work_sync(&g_awdl_keep_work);
+ 	cancel_work_sync(&g_awdl_create_work);
++	cancel_work_sync(&g_awdl_destroy_work);
+ 	cancel_work_sync(&g_awdl_peer_work);
+ 	if (g_awdl_mon) {
+ 		struct net_device *dev = g_awdl_mon;
+@@ -3524,6 +3549,21 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	if (!wiphy || !data || data_len < 4)
+ 		return -EINVAL;
+ 	awdl_init_once();
++	/* freq 0 with an explicit zero flags byte: Scout Drop "off". Return the
++	 * driver to its inert state and remove awdlmon0.
++	 */
++	if (data_len >= 5 && !p[0] && !p[1] && !p[2] && !p[3] && !p[4]) {
++		WRITE_ONCE(g_awdl_active, false);
++		cancel_delayed_work(&g_awdl_keep_work);
++		g_awdl_freq = 0;
++		g_awdl_flags = 0;
++		g_awdl_nic_flags = 0;
++		g_awdl_npeers = 0;
++		skb_queue_purge(&g_awdl_txq);
++		schedule_work(&g_awdl_destroy_work);
++		pr_info("awdl_ctl off\n");
++		return 0;
++	}
+ 	WRITE_ONCE(g_awdl_active, true);
+ 	g_awdl_wiphy = wiphy;
+ 	{
+-- 
+2.56.1
+
