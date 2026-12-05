@@ -1,5 +1,20 @@
 # AWDL / AirDrop on scout (MediaTek gen4m Wi-Fi)
 
+## Where everything lives (Scout Drop, 2026-12-05)
+
+Scout Drop ships in the ROM as an opt-in system_ext feature (`SCOUT_SCOUTDROP=true`, on in release 20261205).
+
+| Piece | Repository | Branch |
+|---|---|---|
+| Wi-Fi driver with AWDL (GPL-2.0; source of the module in the ROM's vendor_dlkm) | [motorola-scout/android_kernel_modules_wlan_core_gen4m](https://github.com/motorola-scout/android_kernel_modules_wlan_core_gen4m) | `scoutdrop` |
+| Owly + `scoutdropd` daemon and `scoutdrop` CLI (MIT) | [motorola-scout/owly](https://github.com/motorola-scout/owly) | `scoutdrop` |
+| Android app (share sheet, receive tile) | [motorola-scout/android_packages_apps_ScoutDrop](https://github.com/motorola-scout/android_packages_apps_ScoutDrop) | `lineage-24.0` |
+| ROM integration (init, sepolicy, config) | [motorola-scout/android_device_motorola_scout](https://github.com/motorola-scout/android_device_motorola_scout) `docs/scoutdrop.md` | `lineage-24.0` |
+| Pinned reproducible build, patch series, vendor_dlkm builder | this directory: `build.sh`, `scoutdrop.lock`, `patches/`, `tools/` | `main` |
+| Research notes | `docs/AIRDROP_KNOWLEDGE.md`, `docs/HANDOFF.md`, `INCLUSION_PLAN.md` | `main` |
+
+The sections below are the original bring-up log.
+
 This is experimental work to bring up Apple Wireless Direct Link (AWDL) on the Moto Edge 60 Fusion. The
 goal is AirDrop with Macs and iPhones, using [owl](https://github.com/seemoo-lab/owl) for AWDL and
 [opendrop](https://github.com/seemoo-lab/opendrop) for AirDrop. The idea came from
