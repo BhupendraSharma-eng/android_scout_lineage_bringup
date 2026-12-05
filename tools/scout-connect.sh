@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="$(cd "${SCRIPT_DIR}/.." && pwd)"
-KEY_FILE="${WORKSPACE}/scout-build-key.pem"
+KEY_FILE="${SCOUT_KEY_FILE:-${HOME}/.ssh/scout-build-key.pem}"
 SSH_CONFIG="${HOME}/.ssh/config"
 SSH_HOST="scout-build"
 SSH_HOST_TS="scout-build-ts"
