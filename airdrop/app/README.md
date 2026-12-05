@@ -1,13 +1,5 @@
-# Scout Drop (unfinished)
+# Scout Drop app (integration in progress)
 
-The planned front end for AirDrop on scout. It drives `phone/owly/owly_ctl.sh` as root and reads its JSON lines.
+Framework-only Android app for the Scout Drop daemon. Build the debug APK with `./build.sh` using a local JDK and Android SDK (`ANDROID_SDK_ROOT` or `~/Android/Sdk`). The job directory receives `out/ScoutDrop.apk` and a local debug signing key. Neither belongs in the public repository. `Android.bp` provides a platform-signed system_ext priv-app module.
 
-Done:
-- `Owly.java`: runs `owly_ctl.sh` through `su`, streams JSON events, and sends accept/decline on stdin.
-- `Ble.java`: the BLE AirDrop advert (Agent A's version-1 payload).
-- `DropService.java`: the foreground service. It handles receive on/off, accept/decline notifications,
-  received-file and link notifications, sending with progress, and gives the radio back when idle.
-
-Not written yet: `MainActivity`, `ShareActivity` (share target and device picker), `ReceiveTile`, and the build
-script. The plan is to build it into the ROM as a platform-signed priv-app that takes over the share sheet's
-Nearby button and hands Android devices on to Quick Share. In the ROM the daemon would replace `su`.
+The socket protocol and staging interface are still being integrated with the daemon. The developer screen (tap the version seven times) can select the existing rooted-phone `owly_ctl.sh` fallback. The debug build is not signed with the ROM key and cannot update a differently signed system app. This is experimental and not release-ready.
