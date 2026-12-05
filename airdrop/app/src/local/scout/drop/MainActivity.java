@@ -1,10 +1,12 @@
 package local.scout.drop;
-import android.app.*; import android.os.*; import android.content.*; import android.view.*; import android.widget.*;
+import android.app.*; import android.os.*; import android.content.*; import android.widget.*;
 
 public final class MainActivity extends Activity {
     private TextView state, stats; private int taps;
     @Override public void onCreate(Bundle b) { super.onCreate(b); DropClient.init(this);
-        if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_ADVERTISE") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.BLUETOOTH_ADVERTISE","android.permission.BLUETOOTH_CONNECT"},1);
+        java.util.ArrayList<String> missing=new java.util.ArrayList<>();
+        for(String permission:new String[]{"android.permission.BLUETOOTH_ADVERTISE","android.permission.BLUETOOTH_CONNECT","android.permission.ACCESS_FINE_LOCATION","android.permission.READ_EXTERNAL_STORAGE"}) if(checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED) missing.add(permission);
+        if(!missing.isEmpty())requestPermissions(missing.toArray(new String[0]),1);
         LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(30,30,30,30); setContentView(l);
         Switch master=new Switch(this); master.setText("Scout Drop enabled"); master.setChecked(DropService.prefs(this).getBoolean("enabled",true)); l.addView(master);
         master.setOnCheckedChangeListener((v,on)-> { DropService.prefs(this).edit().putBoolean("enabled",on).apply(); if(!on) DropService.command(this,DropService.RECEIVE_OFF); });

@@ -1,6 +1,6 @@
 package local.scout.drop;
 
-import android.app.DownloadManager;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,14 +10,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.service.quicksettings.TileService;
 import android.util.Log;
-import android.webkit.MimeTypeMap;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -64,7 +62,6 @@ public final class DropService extends Service {
             if(why!=null) { prefs(c).edit().putBoolean("receive",false).apply(); stopReceiver(); new Thread(()->DropClient.run("cancel")).start(); setStatus("Stopped: "+why); }
         }
     };
-    private String sendingTo;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("drop", MODE_PRIVATE);
@@ -100,14 +97,21 @@ public final class DropService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         foreground();
-        String action = intent == null ? RECEIVE_ON : intent.getAction();
+        if(intent==null){stopSelf();return START_NOT_STICKY;}
+        String action = intent.getAction();
         if (action == null) action = RECEIVE_ON;
+        if ((RECEIVE_ON.equals(action) || SEND.equals(action)) && !intent.getBooleanExtra("conflict_checked",false)) {
+            Intent next=new Intent(intent).putExtra("conflict_checked",true);
+            Conflicts.check(this,why->{if(why!=null){setStatus("Stopped: "+why);done("Scout Drop unavailable",why,null);stopIfIdle();}else onStartCommand(next,flags,startId);});
+            return START_NOT_STICKY;
+        }
         switch (action) {
             case RECEIVE_ON:
                 if (!prefs(this).getBoolean("enabled", true)) { setStatus("Scout Drop is off"); stopSelf(); break; }
                 prefs(this).edit().putBoolean("receive", true).apply();
                 failures = 0;
                 long until = android.os.SystemClock.elapsedRealtime() + 600000;
+                getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,until,self(RECEIVE_OFF));
                 prefs(this).edit().putLong("receive_until", until).apply();
                 main.removeCallbacks(expire); main.postDelayed(expire, 600000);
                 Ble.start(this);
@@ -161,7 +165,9 @@ public final class DropService extends Service {
 
     private void stopReceiver() {
         receiving = false;
+        getSystemService(AlarmManager.class).cancel(self(RECEIVE_OFF));
         main.removeCallbacks(expire); Ble.stop();
+        prefs(this).edit().putBoolean("receive",false).putLong("receive_until",0).apply();
         if (receiver != null) {
             receiver.close();
             receiver = null;
@@ -206,7 +212,7 @@ public final class DropService extends Service {
                 setStatus("Visible as “" + deviceName(this) + "”");
                 break;
             case "received":
-                received(e.optJSONArray("paths"));
+                received(e);
                 setStatus("Visible as “" + deviceName(this) + "”");
                 break;
             case "urls":
@@ -251,26 +257,39 @@ public final class DropService extends Service {
         nm.notify(ID_ASK, n);
     }
 
-    private void received(JSONArray paths) {
-        if (paths == null) return;
+    private void received(JSONObject event) {
         new Thread(() -> {
-            for (int i=0; i<paths.length(); i++) {
-                String path=paths.optString(i);
-                try {
-                    java.io.File file=new java.io.File(path);
+            JSONArray files=event.optJSONArray("files"), paths=event.optJSONArray("paths");
+            String transfer=event.optString("transfer");
+            ArrayList<Uri> pending=new ArrayList<>();
+            try {
+                int count=files!=null?files.length():(DropClient.debug() && paths!=null?paths.length():0);
+                if(count==0) throw new java.io.IOException("Missing received files");
+                for(int i=0;i<count;i++) {
+                    JSONObject f=files!=null?files.getJSONObject(i):null;
+                    String path=paths!=null?paths.optString(i):null;
+                    String name=f!=null?f.optString("name","file"):new java.io.File(path).getName();
+                    String mime=f!=null?f.optString("mime","application/octet-stream"):"application/octet-stream";
                     android.content.ContentValues values=new android.content.ContentValues();
-                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,file.getName());
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,name);
+                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE,mime);
                     values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,"Download/AirDrop");
                     values.put(android.provider.MediaStore.Downloads.IS_PENDING,1);
                     Uri uri=getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
-                    if (uri==null) throw new java.io.IOException("MediaStore insert failed");
-                    try (java.io.InputStream in=new java.io.FileInputStream(file); java.io.OutputStream out=getContentResolver().openOutputStream(uri)) {
-                        byte[] buf=new byte[65536]; int n; while((n=in.read(buf))!=-1) out.write(buf,0,n);
-                    } catch(Exception e) { getContentResolver().delete(uri,null,null); throw e; }
-                    values.clear(); values.put(android.provider.MediaStore.Downloads.IS_PENDING,0); getContentResolver().update(uri,values,null,null);
-                    Intent open=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    main.post(() -> done("Received " + file.getName(),"Saved to Download/AirDrop",open));
-                } catch(Exception e) { main.post(() -> done("Couldn't save received file",e.toString(),null)); }
+                    if(uri==null)throw new java.io.IOException("MediaStore insert failed");
+                    pending.add(uri);
+                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)) {
+                        if(out==null)throw new java.io.IOException("MediaStore open failed");
+                        if(f!=null) DropClient.fetch(transfer,i,out);
+                        else try(java.io.InputStream in=new java.io.FileInputStream(path)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
+                    }
+                }
+                for(Uri uri:pending){android.content.ContentValues v=new android.content.ContentValues();v.put(android.provider.MediaStore.Downloads.IS_PENDING,0);if(getContentResolver().update(uri,v,null,null)!=1)throw new java.io.IOException("MediaStore publish failed");}
+                if(files!=null){DropClient.Result ack=DropClient.run("ack",transfer);if(!ack.ok())throw new java.io.IOException("ack failed: "+ack.err);}
+                main.post(()->done("Files received","Saved to Download/AirDrop",null));
+            } catch(Exception ex) {
+                for(Uri uri:pending) getContentResolver().delete(uri,null,null);
+                main.post(()->done("Couldn't save received file",ex.toString(),null));
             }
         }).start();
     }
@@ -295,9 +314,8 @@ public final class DropService extends Service {
         }
         final String target = intent.getStringExtra(EXTRA_TARGET);
         final String name = intent.getStringExtra(EXTRA_NAME);
-        final ArrayList<String> files = intent.getStringArrayListExtra(EXTRA_FILES);
+        final ArrayList<Uri> files = intent.getParcelableArrayListExtra(EXTRA_FILES);
         final String url = intent.getStringExtra(EXTRA_URL);
-        sendingTo = name;
         progress("Waiting for " + name + "…", -1, -1);
         Ble.start(this);
         new Thread(() -> {
@@ -306,8 +324,8 @@ public final class DropService extends Service {
                 if (!up.ok()) { sendDone("Can't send", up.err); return; }
                 List<String> args = new ArrayList<>();
                 if (url != null) { args.add("sendurl"); args.add(target); args.add(url); }
-                else { args.add("send"); args.add(target); args.addAll(files); }
-                sender = DropClient.stream(new DropClient.Listener() {
+
+                DropClient.Listener sendListener = new DropClient.Listener() {
                     String result;
                     @Override public void onEvent(JSONObject e) { main.post(() -> {
                         switch (e.optString("event")) {
@@ -325,17 +343,18 @@ public final class DropService extends Service {
                         else if ("declined".equals(result)) sendDone(name + " declined", null);
                         else sendDone("Couldn't send to " + name, result != null ? result : err);
                     }); }
-                }, args.toArray(new String[0]));
+                };
+                sender = url != null ? DropClient.stream(sendListener,args.toArray(new String[0])) : DropClient.sendFiles(sendListener,target,files);
             });
         }).start();
     }
 
     private void sendDone(String title, String text) {
         sender = null;
-        sendingTo = null;
         Ble.stop();
         nm.cancel(ID_SEND);
         done(title, text, null);
+        sendBroadcast(new Intent(STATE_CHANGED).setPackage(getPackageName()).putExtra("progress",title+(text==null?"":": "+text)));
         stopIfIdle();
     }
 
@@ -357,6 +376,7 @@ public final class DropService extends Service {
             b.setProgress(0, 0, true);
         }
         nm.notify(ID_SEND, b.build());
+        sendBroadcast(new Intent(STATE_CHANGED).setPackage(getPackageName()).putExtra("progress",title+(total>0?" "+size(sent)+" /"+size(total):"")));
     }
 
     // ---- plumbing --------------------------------------------------------
@@ -373,7 +393,7 @@ public final class DropService extends Service {
     }
 
     private PendingIntent self(String action) {
-        return PendingIntent.getService(this, action.hashCode(),
+        return PendingIntent.getForegroundService(this, action.hashCode(),
             new Intent(this, DropService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
     }
 

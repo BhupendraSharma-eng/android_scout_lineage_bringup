@@ -11,7 +11,7 @@ work="$job/out/app-build"
 mkdir -p "$work/classes" "$job/out"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --min-sdk-version 29 --target-sdk-version 32 -o "$work/base.apk"
 find src -name '*.java' -print > "$work/sources"
-javac -source 8 -target 8 -classpath "$platform" -d "$work/classes" @"$work/sources"
+javac --release 8 -classpath "$platform" -d "$work/classes" @"$work/sources"
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 29 --lib "$platform" --output "$work" "$work/classes.jar"
 cp "$work/base.apk" "$work/unsigned.apk"

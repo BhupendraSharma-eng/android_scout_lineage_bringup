@@ -6,6 +6,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
   <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
   <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
   <application android:label="Scout Drop" android:icon="@android:drawable/ic_menu_share"
       android:theme="@android:style/Theme.DeviceDefault.DayNight">
@@ -26,6 +29,7 @@
         <data android:mimeType="*/*"/>
       </intent-filter>
     </activity>
+    <provider android:name=".DiagnosticsProvider" android:authorities="local.scout.drop.diagnostics" android:exported="false" android:grantUriPermissions="true" />
     <activity android:name=".DeveloperActivity" android:exported="false" />
     <service android:name=".DropService" android:exported="false" android:foregroundServiceType="connectedDevice" />
     <service android:name=".ReceiveTile" android:exported="true" android:label="AirDrop"
