@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.*;
 
-/** Contract v1 client. Each stream owns its socket and outgoing descriptors. */
+/** Contract v1.1 client. Each stream owns its socket and outgoing descriptors. */
 final class DropClient {
  interface Listener { void onEvent(JSONObject e); void onExit(int code,String error); }
  static final class Result { final int code; final String out,err; Result(int c,String o,String e){code=c;out=o;err=e;} boolean ok(){return code==0;} }
@@ -20,7 +20,6 @@ final class DropClient {
  private volatile LocalSocket socket; private volatile Owly legacy; private volatile boolean closed;
  static void init(Context c){context=c.getApplicationContext();}
  static boolean debug(){return context!=null && DropService.prefs(context).getBoolean("debug_transport",false);}
- static void property(boolean on)throws Exception {Class.forName("android.os.SystemProperties").getMethod("set",String.class,String.class).invoke(null,"vendor.scoutdrop.run",on?"1":"0");}
  private static String line(InputStream in)throws IOException {ByteArrayOutputStream b=new ByteArrayOutputStream();int c;while((c=in.read())!=-1&&c!=10){if(b.size()>1048576)throw new IOException("line too long");b.write(c);}if(c==-1&&b.size()==0)throw new EOFException("daemon disconnected");return b.toString("UTF-8");}
  private static LocalSocket connect()throws Exception {Exception last=null;for(int i=0;i<20;i++){LocalSocket s=new LocalSocket();try{s.connect(new LocalSocketAddress("/dev/socket/scoutdrop",LocalSocketAddress.Namespace.FILESYSTEM));s.setSoTimeout(5000);JSONObject h=new JSONObject(line(s.getInputStream()));if(!"hello".equals(h.optString("event"))||h.optInt("v")!=1)throw new IOException("unsupported daemon protocol");return s;}catch(Exception e){try{s.close();}catch(Exception ignored){}last=e;Thread.sleep(250);}}throw last;}
  private static synchronized void write(LocalSocket s,JSONObject o,FileDescriptor[] fds)throws Exception {if(fds!=null)s.setFileDescriptorsForSend(fds);try{s.getOutputStream().write((o.toString()+"\n").getBytes(StandardCharsets.UTF_8));}finally{if(fds!=null)s.setFileDescriptorsForSend(null);}}
@@ -29,8 +28,20 @@ final class DropClient {
  case "sendurl":o.put("target",a[1]).put("url",a[2]);break;case "get":o.put("key",a[1]);break;
  case "set":Object v;try{v=new JSONTokener(a[2]).nextValue();}catch(Exception ex){v=a[2];}o.put("key",a[1]).put("value",v).put("persist",a.length>3&&Boolean.parseBoolean(a[3]));break;
  case "log":o.put("level",a[1]);break;case "fetch":o.put("transfer",a[1]).put("index",Integer.parseInt(a[2]));break;case "ack":o.put("transfer",a[1]);break;}return o;}
- static Result run(String... args){if(debug()){Owly.Result r=Owly.run(args);return new Result(r.code,r.out,r.err);}try{if("start".equals(args[0]))property(true);try(LocalSocket s=connect()){JSONObject cmd=command(args);write(s,cmd,null);JSONObject reply=new JSONObject(line(s.getInputStream()));if(!reply.has("id")||!cmd.get("id").toString().equals(reply.get("id").toString())||!reply.has("ok"))throw new IOException("invalid synchronous reply: "+reply);boolean ok=reply.getBoolean("ok");if("stop".equals(args[0]))property(false);return new Result(ok?0:1,reply.toString(),reply.optString("error"));}}catch(Exception e){if("stop".equals(args[0]))try{property(false);}catch(Exception ignored){}return new Result(-1,"",e.toString());}}
- static void fetch(String transfer,int index,OutputStream out)throws Exception {try(LocalSocket s=connect()){JSONObject cmd=command("fetch",transfer,Integer.toString(index));write(s,cmd,null);InputStream in=s.getInputStream();int first=in.read();if(first<0)throw new EOFException();FileDescriptor[] fds=s.getAncillaryFileDescriptors();JSONObject reply=new JSONObject(((char)first)+line(in));if(!"file".equals(reply.optString("event"))||!transfer.equals(reply.optString("transfer"))||index!=reply.optInt("index",-1)||fds==null||fds.length!=1){if(fds!=null)for(FileDescriptor fd:fds)try{Os.close(fd);}catch(Exception ignored){}throw new IOException("invalid fetch reply: "+reply);}try(InputStream file=new FileInputStream(fds[0])){copy(file,out);}}}
+ private static JSONObject reply(LocalSocket s,JSONObject cmd)throws Exception {
+  JSONObject r=new JSONObject(line(s.getInputStream()));
+  if(!r.has("id")||!cmd.get("id").toString().equals(r.get("id").toString())||!r.has("ok"))throw new IOException("invalid synchronous reply: "+r);
+  return r;
+ }
+ static Result run(String... args){if(debug()){Owly.Result r=Owly.run(args);return new Result(r.code,r.out,r.err);}try(LocalSocket s=connect()){JSONObject cmd=command(args);write(s,cmd,null);JSONObject r=reply(s,cmd);return new Result(r.getBoolean("ok")?0:1,r.toString(),r.optString("error"));}catch(Exception e){return new Result(-1,"",e.toString());}}
+ static void fetch(String transfer,int index,ParcelFileDescriptor destination)throws Exception {
+  try(LocalSocket s=connect()){
+   JSONObject cmd=command("fetch",transfer,Integer.toString(index));
+   write(s,cmd,new FileDescriptor[]{destination.getFileDescriptor()});
+   JSONObject r=reply(s,cmd);
+   if(!r.getBoolean("ok"))throw new IOException("fetch failed: "+r.optString("error"));
+  }
+ }
  private static void copy(InputStream in,OutputStream out)throws IOException {byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
  static DropClient stream(Listener listener,String... args){return start(listener,null,args);}
  static DropClient sendFiles(Listener listener,String target,ArrayList<Uri> uris){return start(listener,uris,"send",target);}

@@ -9,7 +9,7 @@ tools="$sdk/build-tools/37.0.0"
 job="$(cd ../../.. && pwd)"
 work="$job/out/app-build"
 mkdir -p "$work/classes" "$job/out"
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --min-sdk-version 29 --target-sdk-version 32 -o "$work/base.apk"
+"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --min-sdk-version 29 --target-sdk-version 37 -o "$work/base.apk"
 find src -name '*.java' -print > "$work/sources"
 javac --release 8 -classpath "$platform" -d "$work/classes" @"$work/sources"
 jar cf "$work/classes.jar" -C "$work/classes" .

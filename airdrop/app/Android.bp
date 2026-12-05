@@ -4,13 +4,21 @@ android_app {
     manifest: "AndroidManifest.xml",
     certificate: "platform",
     privileged: true,
+    target_sdk_version: "37",
     system_ext_specific: true,
-    required: ["privapp-permissions-scoutdrop"],
+    required: ["privapp-permissions-scoutdrop", "scoutdrop-control-permission"],
 }
 
 prebuilt_etc {
     name: "privapp-permissions-scoutdrop",
     src: "privapp-permissions-scoutdrop.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "scoutdrop-control-permission",
+    src: "scoutdrop-control-permission.xml",
     sub_dir: "permissions",
     system_ext_specific: true,
 }

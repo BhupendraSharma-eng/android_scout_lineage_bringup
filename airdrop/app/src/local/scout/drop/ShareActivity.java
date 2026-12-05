@@ -14,7 +14,7 @@ public final class ShareActivity extends Activity {
  startForegroundService(x); runOnUiThread(()->{status.setText("Sending to "+name);Button cancel=new Button(this);cancel.setText("Cancel");layout.addView(cancel);cancel.setOnClickListener(v->DropService.command(this,DropService.CANCEL_SEND));});
  }
  private final BroadcastReceiver updates=new BroadcastReceiver(){public void onReceive(Context c,Intent i){String p=i.getStringExtra("progress");if(p!=null)status.setText(p);}};
- @Override protected void onStart(){super.onStart();registerReceiver(updates,new IntentFilter(DropService.STATE_CHANGED));}
+ @Override protected void onStart(){super.onStart();if(Build.VERSION.SDK_INT>=33)registerReceiver(updates,new IntentFilter(DropService.STATE_CHANGED),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(updates,new IntentFilter(DropService.STATE_CHANGED));}
  @Override protected void onStop(){unregisterReceiver(updates);super.onStop();}
  @Override public void onDestroy() { if(browse!=null)browse.close(); if(ble)Ble.stop(); super.onDestroy(); }
 }

@@ -82,7 +82,8 @@ public final class DropService extends Service {
         filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
         filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
         filter.addAction(android.net.wifi.p2p.WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
-        registerReceiver(coexist,filter);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(coexist,filter,Context.RECEIVER_EXPORTED);
+        else registerReceiver(coexist,filter);
         nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CH_STATUS, "AirDrop status", NotificationManager.IMPORTANCE_LOW));
         NotificationChannel ask = new NotificationChannel(CH_ASK, "Incoming AirDrop", NotificationManager.IMPORTANCE_HIGH);
@@ -108,6 +109,12 @@ public final class DropService extends Service {
         switch (action) {
             case RECEIVE_ON:
                 if (!prefs(this).getBoolean("enabled", true)) { setStatus("Scout Drop is off"); stopSelf(); break; }
+                if (android.os.Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms()) {
+                    setStatus("Allow alarms and reminders in Scout Drop settings to receive");
+                    done("Scout Drop needs alarm access", "Open Scout Drop to allow alarms and reminders", new Intent(this, MainActivity.class));
+                    stopIfIdle();
+                    break;
+                }
                 prefs(this).edit().putBoolean("receive", true).apply();
                 failures = 0;
                 long until = android.os.SystemClock.elapsedRealtime() + 600000;
@@ -278,10 +285,22 @@ public final class DropService extends Service {
                     Uri uri=getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
                     if(uri==null)throw new java.io.IOException("MediaStore insert failed");
                     pending.add(uri);
-                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)) {
-                        if(out==null)throw new java.io.IOException("MediaStore open failed");
-                        if(f!=null) DropClient.fetch(transfer,i,out);
-                        else try(java.io.InputStream in=new java.io.FileInputStream(path)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
+                    if(f!=null) {
+                        try(android.os.ParcelFileDescriptor out=getContentResolver().openFileDescriptor(uri,"w")) {
+                            if(out==null)throw new java.io.IOException("MediaStore open failed");
+                            DropClient.fetch(transfer,i,out);
+                        }
+                    } else {
+                        // The legacy root script writes its own files outside the app's
+                        // scoped-storage ownership. Read them through the selected su transport.
+                        Process cat=new ProcessBuilder("su","-c","cat -- "+Owly.quote(path))
+                            .redirectError(new java.io.File("/dev/null")).start();
+                        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri);
+                            java.io.InputStream in=cat.getInputStream()) {
+                            if(out==null)throw new java.io.IOException("MediaStore open failed");
+                            byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                            if(cat.waitFor()!=0)throw new java.io.IOException("Legacy file read failed");
+                        } finally { cat.destroy(); }
                     }
                 }
                 for(Uri uri:pending){android.content.ContentValues v=new android.content.ContentValues();v.put(android.provider.MediaStore.Downloads.IS_PENDING,0);if(getContentResolver().update(uri,v,null,null)!=1)throw new java.io.IOException("MediaStore publish failed");}
