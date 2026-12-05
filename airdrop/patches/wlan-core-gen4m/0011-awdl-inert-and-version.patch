@@ -1,0 +1,224 @@
+From e758ec2c485ae0b98d3d0c0bbe503287aacbda6f Mon Sep 17 00:00:00 2001
+From: Bhupendra Sharma <BhupendraSharma-eng@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 16:52:04 +0530
+Subject: [PATCH] awdl: stay inert until awdl_ctl; awdl_version and awdl_stats
+ parameters
+
+Nothing AWDL-specific runs before the first awdl_ctl: the Apple action
+frame diversion, the raw-data RX hook and AWDL cookie handling check
+g_awdl_active. Large ordinary management frames take the stock route
+again (the >1600-byte data-path detour is no longer compiled in).
+New read-only module parameters: awdl_version (1 = awdl19 feature set)
+and awdl_stats (key=value: active, freq, flags, peers, cumulative TX
+status counts). awdl_log_txs=0 drops the legacy print-and-clear line.
+
+Co-Authored-By: Codex <codex@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ common/wlan_lib.c      |  6 +++-
+ include/nic/nic_tx.h   |  5 +++-
+ nic/nic_rx.c           |  4 +--
+ nic/nic_tx.c           |  2 ++
+ os/linux/gl_cfg80211.c | 62 ++++++++++++++++++++++++++----------------
+ 5 files changed, 52 insertions(+), 27 deletions(-)
+
+diff --git a/common/wlan_lib.c b/common/wlan_lib.c
+index cbc0e94..ec88f88 100644
+--- a/common/wlan_lib.c
++++ b/common/wlan_lib.c
+@@ -11099,10 +11099,14 @@ wlanPktTxDone(struct ADAPTER *prAdapter,
+ 		prMsduInfo,
+ 		rTxDoneStatus);
+ #endif
+-	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie))
++	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie)) {
++		atomic64_inc(&g_awdl_txs_total[
++			prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST]
++			[rTxDoneStatus < 8 ? rTxDoneStatus : 7]);
+ 		atomic_inc(&g_awdl_txs_cnt[
+ 			prMsduInfo->ucStaRecIndex == STA_REC_INDEX_BMCAST]
+ 			[rTxDoneStatus < 8 ? rTxDoneStatus : 7]);
++	}
+ 	if (AWDL_IS_COOKIE(prMsduInfo->u8Cookie) &&
+ 	    atomic_add_unless(&g_awdl_txs_logs, -1, 0))
+ 		pr_info("awdl txs bss=%u widx=%u sta=%u tc=%u pid=%u da=%pM st=%u\n",
+diff --git a/include/nic/nic_tx.h b/include/nic/nic_tx.h
+index 4dd415b..e4b4f1f 100644
+--- a/include/nic/nic_tx.h
++++ b/include/nic/nic_tx.h
+@@ -796,8 +796,10 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+  */
+ #define AWDL_COOKIE_MAGIC	0xADULL
+ #define AWDL_COOKIE_SHIFT	24
++extern bool g_awdl_active;
+ #define AWDL_IS_COOKIE(c)	\
+-	((((uint64_t)(c)) >> AWDL_COOKIE_SHIFT) == AWDL_COOKIE_MAGIC)
++	(READ_ONCE(g_awdl_active) && \
++	 (((uint64_t)(c)) >> AWDL_COOKIE_SHIFT) == AWDL_COOKIE_MAGIC)
+ #define AWDL_COOKIE_RATE_VALID	BIT(17)
+ #define AWDL_COOKIE_SGI		BIT(16)
+ /* An MSDU_INFO holding such a frame. A peer isn't one of a GO's clients:
+@@ -817,6 +819,7 @@ enum ENUM_EAPOL_KEY_TYPE_T {
+ extern uint8_t g_awdl_nic_flags;
+ /* AWDL TX statuses since the last awdl_ctl: [0] unicast, [1] group */
+ extern atomic_t g_awdl_txs_cnt[2][8];
++extern atomic64_t g_awdl_txs_total[2][8];
+ extern atomic_t g_awdl_txs_logs;
+ #define AWDL_IS_MSDU(_m) ((_m)->fgIs802_11 && \
+ 	(_m)->ucPktType == ENUM_PKT_802_11_MGMT && \
+diff --git a/nic/nic_rx.c b/nic/nic_rx.c
+index ab32046..dafdf93 100644
+--- a/nic/nic_rx.c
++++ b/nic/nic_rx.c
+@@ -2030,7 +2030,7 @@ void nicRxProcessDataPacket(struct ADAPTER *prAdapter,
+ 	nicRxFillRFB(prAdapter, prSwRfb);
+ 
+ 	/* scout AWDL: raw data frames in the AWDL BSS go to awdlmon0 */
+-	if (awdlMonUp() && prSwRfb->pvHeader &&
++	if (READ_ONCE(g_awdl_active) && awdlMonUp() && prSwRfb->pvHeader &&
+ 	    prSwRfb->u2PacketLen >= 24) {
+ 		uint8_t *h = prSwRfb->pvHeader;
+ 		static const uint8_t awdlBssid[] = {
+@@ -4061,7 +4061,7 @@ uint32_t nicRxProcessActionFrame(struct ADAPTER *prAdapter,
+ 		/* scout AWDL: hand Apple 00:17:f2 action frames straight to
+ 		 * the P2P device netdev, bypassing P2P state/filter checks.
+ 		 */
+-		if (prAdapter->fgIsP2PRegistered &&
++		if (READ_ONCE(g_awdl_active) && prAdapter->fgIsP2PRegistered &&
+ 		    prSwRfb->u2PacketLen >= WLAN_MAC_MGMT_HEADER_LEN + 4) {
+ 			uint8_t *pucOui = &prActFrame->ucCategory + 1;
+ 
+diff --git a/nic/nic_tx.c b/nic/nic_tx.c
+index 831c6e3..3d9ebee 100644
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -77,9 +77,11 @@ static const struct TX_RESOURCE_CONTROL
+ #endif
+ };
+ 
++bool g_awdl_active;
+ uint8_t g_awdl_nic_flags;
+ atomic_t g_awdl_txs_logs = ATOMIC_INIT(0);
+ atomic_t g_awdl_txs_cnt[2][8];
++atomic64_t g_awdl_txs_total[2][8];
+ 
+ /* Traffic settings per TC */
+ static const struct TX_TC_TRAFFIC_SETTING
+diff --git a/os/linux/gl_cfg80211.c b/os/linux/gl_cfg80211.c
+index 3f45285..1e61195 100644
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2793,9 +2793,7 @@ int _mtk_cfg80211_mgmt_tx(struct wiphy *wiphy,
+ 	struct MSDU_INFO *prMgmtFrame = (struct MSDU_INFO *) NULL;
+ 	uint8_t *pucFrameBuf = (uint8_t *) NULL;
+ 	uint64_t *pu8GlCookie = (uint64_t *) NULL;
+-#if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-	uint16_t u2MgmtTxMaxLen = 0;
+-#endif
++
+ 
+ 	do {
+ 		if ((wiphy == NULL) || (wdev == NULL) || (cookie == NULL))
+@@ -2805,22 +2803,7 @@ int _mtk_cfg80211_mgmt_tx(struct wiphy *wiphy,
+ 		ASSERT(prGlueInfo);
+ 
+ 		*cookie = prGlueInfo->u8Cookie++;
+-#if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+-		u2MgmtTxMaxLen = prGlueInfo->prAdapter
+-				->chip_info->cmd_max_pkt_size
+-						- prGlueInfo->prAdapter
+-						->chip_info->u2CmdTxHdrSize;
+-#if defined(_HIF_USB)
+-		u2MgmtTxMaxLen -= LEN_USB_UDMA_TX_TERMINATOR;
+-#endif
+-		/* to fix WFDMA entry size limitation, >1600 MGMT frame
+-		*  send into data flow and bypass MCU
+-		*/
+-		if (len > u2MgmtTxMaxLen)
+-			return _mtk_cfg80211_mgmt_tx_via_data_path(
+-				prGlueInfo, wdev, buf,
+-				len, *cookie);
+-#endif
++
+ 
+ 		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
+ 				RAM_TYPE_MSG,
+@@ -3001,6 +2984,39 @@ static uint8_t g_awdl_flags;
+ #define AWDL_MAX_PEERS 8
+ static uint8_t g_awdl_peers[AWDL_MAX_PEERS][ETH_ALEN];
+ static int g_awdl_npeers;
++
++/* Version 1 is the awdl19 command and monitor interface. Increment only
++ * for an explicitly documented, backward-compatible interface capability. */
++static bool awdl_log_txs = true;
++module_param(awdl_log_txs, bool, 0444);
++MODULE_PARM_DESC(awdl_log_txs, "Print and clear interval TXS on control (default true)");
++
++static int awdl_version = 1;
++module_param(awdl_version, int, 0444);
++MODULE_PARM_DESC(awdl_version, "AWDL interface version (1: awdl19)");
++
++/* Module lifetime totals. Each line is individually sampled, not a snapshot. */
++static int awdl_stats_get(char *buf, const struct kernel_param *kp)
++{
++	static const char * const names[] = {
++		"ok", "life", "rts", "mpdu", "aging", "flush", "other", "other7"
++	};
++	int n = 0, g, i;
++
++	n += scnprintf(buf + n, PAGE_SIZE - n,
++		"active=%u\nfreq=%u\nflags=%u\npeers=%d\n",
++		READ_ONCE(g_awdl_active), READ_ONCE(g_awdl_freq),
++		READ_ONCE(g_awdl_flags), READ_ONCE(g_awdl_npeers));
++	for (g = 0; g < 2; g++)
++		for (i = 0; i < 8; i++)
++			n += scnprintf(buf + n, PAGE_SIZE - n, "txs_%s_%s=%lld\n",
++				g ? "group" : "unicast", names[i],
++				(long long)atomic64_read(&g_awdl_txs_total[g][i]));
++	return n;
++}
++static const struct kernel_param_ops awdl_stats_ops = { .get = awdl_stats_get };
++module_param_cb(awdl_stats, &awdl_stats_ops, NULL, 0444);
++MODULE_PARM_DESC(awdl_stats, "AWDL module-lifetime counters");
+ static DEFINE_MUTEX(g_awdl_peer_lock);
+ static DEFINE_SPINLOCK(g_awdl_rxpeer_lock);
+ static uint8_t g_awdl_rxpeer[ETH_ALEN];
+@@ -3484,6 +3500,7 @@ void awdlMonCleanup(void)
+ {
+ 	if (!g_awdl_inited)
+ 		return;
++	WRITE_ONCE(g_awdl_active, false);
+ 	g_awdl_freq = 0;
+ 	cancel_delayed_work_sync(&g_awdl_keep_work);
+ 	cancel_work_sync(&g_awdl_create_work);
+@@ -3507,6 +3524,7 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	if (!wiphy || !data || data_len < 4)
+ 		return -EINVAL;
+ 	awdl_init_once();
++	WRITE_ONCE(g_awdl_active, true);
+ 	g_awdl_wiphy = wiphy;
+ 	{
+ 		struct GLUE_INFO *prGl = NULL;
+@@ -3523,8 +3541,8 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 	/* flags byte (optional): see AWDL_F_* */
+ 	g_awdl_flags = data_len >= 5 ? p[4] : 0;
+ 	atomic_set(&g_awdl_tx_logs, 0);
+-	{
+-		int g, i;
++	if (awdl_log_txs) {
++		int g;
+ 
+ 		for (g = 0; g < 2; g++) {
+ 			pr_info("awdl txs %s: ok=%d life=%d rts=%d mpdu=%d aging=%d flush=%d other=%d+%d\n",
+@@ -3537,8 +3555,6 @@ int mtk_cfg80211_vendor_awdl_ctl(struct wiphy *wiphy,
+ 				atomic_xchg(&g_awdl_txs_cnt[g][5], 0),
+ 				atomic_xchg(&g_awdl_txs_cnt[g][6], 0),
+ 				atomic_xchg(&g_awdl_txs_cnt[g][7], 0));
+-			for (i = 0; i < 8; i++)
+-				atomic_set(&g_awdl_txs_cnt[g][i], 0);
+ 		}
+ 	}
+ 	g_awdl_nic_flags = g_awdl_flags;
+-- 
+2.56.1
+

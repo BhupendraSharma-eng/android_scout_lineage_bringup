@@ -17,6 +17,6 @@ G=$TOP/vendor/mediatek/kernel_modules/connectivity/wlan/core/gen4m
 make -C "$KSRC" O="$KOUT" -j"$(nproc)" ARCH=arm64 LLVM=1 LLVM_IAS=1 M="$G" TOP="$TOP" \
   MODULE_NAME=wlan_drv_gen4m_6878 SEGMENT=SP DEVICE_MODULES_PATH="$KDM" \
   KBUILD_EXTRA_SYMBOLS="${SYMVERS:-$HERE/all.symvers}" \
-  EXTRA_CFLAGS="-I$KDM/include -I$KDM/include/uapi $(cat "$HERE/devcfg.cflags")" "$@" modules
+  EXTRA_CFLAGS="-ffile-prefix-map=$TOP=/scoutdrop/top -ffile-prefix-map=$KOUT=/scoutdrop/kout -ffile-prefix-map=$KSRC=/scoutdrop/kernel -I$KDM/include -I$KDM/include/uapi $(cat "$HERE/devcfg.cflags")" "$@" modules
 # Before insmod: compare .gnu.linkonce.this_module size with the shipped module (0x440).
 llvm-readelf -S "$G/wlan_drv_gen4m_6878.ko" | grep this_module
